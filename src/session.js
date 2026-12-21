@@ -36,22 +36,22 @@ function activity(lang,game,online){
  const name=Array.from(game.name).slice(0,75).join('');
  return {details:en?'Playing '+name+' with KuroCore':'Играет в '+name+' через KuroCore',assets,timestamps:{start:game.start}};
 }
-function monitor(publish){
+function monitor(publish,notify=()=>{},read=value){
  let enabled=false,lang='ru',online=true,game=null,timer,token=0;
- const refresh=()=>publish(enabled?activity(lang,game,online):null);
+ const refresh=()=>{notify(game?.id||null);publish(enabled?activity(lang,game,online):null)};
  async function watch(g){
   const n=++token;
-  if(game&&game.id!==g.id){game=null;if(enabled)refresh()}
+  if(game&&game.id!==g.id){game=null;refresh()}
   clearTimeout(timer);
   const started=Date.now();
   let errors=0;
   async function check(){
    let running=false;
-   try{running=Number(await value('\\Apps\\'+g.id,'Running'))===1;errors=0}catch{errors++}
+   try{running=Number(await read('\\Apps\\'+g.id,'Running'))===1;errors=0}catch{errors++}
    if(n!==token)return;
-   if(running&&game?.id!==g.id){game={...g,start:Math.floor(Date.now()/1000)};if(enabled)refresh()}
+   if(running&&game?.id!==g.id){game={...g,start:Math.floor(Date.now()/1000)};refresh()}
    if(!running&&((game?.id===g.id&&(!errors||errors>=3))||Date.now()-started>120000)){
-    game=null;if(enabled)refresh();return
+    game=null;refresh();return
    }
    timer=setTimeout(check,game?.id===g.id?10000:3000);
   }

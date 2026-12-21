@@ -10,5 +10,9 @@ contextBridge.exposeInMainWorld('kuro',{
  list:()=>ipcRenderer.invoke('list'),
  folder:(reset=false)=>ipcRenderer.invoke('folder',reset===true),
  art:id=>ipcRenderer.invoke('art',id),
- run:id=>ipcRenderer.invoke('run',id)
+ running:fn=>ipcRenderer.on('running',(_,id)=>fn(id)),
+ onlineArt:id=>ipcRenderer.invoke('online-art',id),
+ editArt:(id,kind,reset)=>ipcRenderer.invoke('edit-art',id,kind,reset),
+ openGame:(id,store)=>ipcRenderer.invoke('open-game',id,store),
+ run:(id,minimize)=>ipcRenderer.invoke('run',id,minimize)
 });

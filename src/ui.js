@@ -10,7 +10,7 @@ const art=`<svg id="flight" viewBox="0 0 350 190" fill="none" aria-hidden="true"
 const themes={
  'Nordic Frost':['#101e2c','#bbe6ff'],'Obsidian':['#0c0d12','#d7d4ee'],'Midnight Glass':['#0b1236','#92b7ff'],'Gothic Noir':['#240e1a','#ff98aa'],'Cyber Neon':['#10102b','#4ffbdd'],'Clean Light':['#e6f0fa','#84c9ff'],'Cozy Pastel':['#462f4a','#ffccda']
 };
-const cache=new Map();
+const cache=new Map(),remote=new Map();
 const queue=[];let loads=0;
 function requestArt(id){
  if(!cache.has(id)){
@@ -21,31 +21,50 @@ function requestArt(id){
 }
 function pump(){while(loads<3&&queue.length){loads++;queue.shift()().finally(()=>{loads--;pump()})}}
 const observer=new IntersectionObserver(entries=>entries.forEach(e=>{if(e.isIntersecting){observer.unobserve(e.target);loadImage(e.target)}}));
-function images(){observer.disconnect();document.querySelectorAll('img[data-id]:not([src])').forEach(im=>observer.observe(im))}
+function images(){observer.disconnect();document.querySelectorAll('img[data-id]:not([src]):not([data-failed])').forEach(im=>observer.observe(im))}
 async function loadImage(im){
  const {id,kind}=im.dataset,a=await requestArt(id);
- if(!im.isConnected)return;
- const urls=(kind==='hero'?[a.hero,a.header]:kind==='cover'?[a.cover]:kind==='mini'?[a.icon,a.cover,a.header]:[a.header,a.cover]).filter(Boolean);
+ if(!im.isConnected||im.dataset.loading)return;
+ im.dataset.loading='1';
+ const urls=(kind==='hero'?[a.hero]:kind==='cover'?[a.cover]:kind==='mini'?[a.icon,a.cover,a.header]:[a.custom?.hero,a.header,a.cover]).filter(Boolean);
  if(opt.online){
   const files=kind==='hero'?['library_hero.jpg','header.jpg']:['mini','cover'].includes(kind)?['library_600x900.jpg','header.jpg']:['header.jpg'];
-  for(const name of files)urls.push('https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/'+id+'/'+name);
+  for(const name of files){
+   urls.push('https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/'+id+'/'+name);
+   urls.push('https://cdn.cloudflare.steamstatic.com/steam/apps/'+id+'/'+name);
+  }
  }
- urls.push(...[a.header,a.cover,a.hero].filter(Boolean));
+ urls.push(...[a.header,a.cover,a.hero,a.icon].filter(Boolean));
  const unique=[...new Set(urls)];
  im.onload=()=>{
   im.classList.add('ready');
-  if(im.parentElement===$('#art')&&!opt.low&&opt.fit){
+  if(im.parentElement?.id==='art'&&!opt.low&&opt.fit){
    const fill=new Image();fill.alt='';fill.className='ambient';fill.src=im.src;
    im.before(fill);
   }
  };
- im.onerror=()=>{if(unique.length&&im.isConnected)im.src=unique.shift();else if(im.parentElement?.classList.contains('cover'))im.parentElement.hidden=true;else im.remove()};
+ let triedStore=false;
+ im.onerror=async()=>{
+  if(!im.isConnected)return;
+  while(unique.length){
+   const src=unique.shift();
+   if(opt.online||src.startsWith('data:')){im.src=src;return}
+  }
+  if(!triedStore&&opt.online){
+   triedStore=true;
+   if(!remote.has(id))remote.set(id,window.kuro.onlineArt(id).catch(()=>[]));
+   unique.push(...await remote.get(id));
+   return im.onerror();
+  }
+  im.classList.remove('ready');im.removeAttribute('src');im.dataset.failed='1';
+ };
  im.onerror()
 }
 function img(g,kind='tile'){return `<img alt="" data-id="${g.id}" data-kind="${kind}" class="${kind==='hero'?'back':''}">`}
-const defaults={discord:false,lang:'ru',scale:100,shade:38,soft:3,wall:false,fit:true,theme:'Nordic Frost',blur:18,radius:19,alpha:8,motion:true,low:false,online:true,dynamic:false,accent:'',favorites:[],selected:'',backdrop:true,az:false};
+const defaults={tray:false,hidden:[],order:[],sort:"recent",discord:false,lang:'ru',scale:100,shade:38,soft:3,wall:false,fit:true,theme:'Nordic Frost',blur:18,radius:19,alpha:8,motion:true,low:false,online:true,dynamic:false,accent:'',favorites:[],selected:'',backdrop:true,az:false};
 let opt={...defaults};
 try{Object.assign(opt,JSON.parse(localStorage.settings||'{}'))}catch{}
+if(opt.az)opt.sort='az';delete opt.az;
 delete opt.layout;delete opt.clientId;
 const save=()=>{try{localStorage.settings=JSON.stringify(opt)}catch{}};
 const t=(ru,en)=>opt.lang==='en'?en:ru;
@@ -75,7 +94,7 @@ function snapshot(){return [page,opt.selected,tab,filter]}
 function go(next,id=opt.selected,key='general'){
  if(page!==next||opt.selected!==id||next==='settings'&&key!==tab){
   back.push(snapshot());if(back.length>60)back.shift();forward=[];
- }
+ }else return;
  page=next;opt.selected=id;tab=key;render()
 }
 function move(left){
@@ -92,26 +111,67 @@ function header(){
  badge()
 }
 function mini(g){return '<span class="mini">'+esc(g.name.slice(0,1))+img(g,'mini')+'</span>'}
-function item(g){return btn('select:'+g.id,mini(g)+'<span>'+esc(g.name)+'</span>'+(g===current()?ico('ellipsis'):''),'game '+(g===current()?'sel':''),g.name)}
+function item(g){
+ const more=circle('menu:'+g.id,'ellipsis',t('Меню · ','Menu · ')+g.name,'more');
+ return '<div class="entry" data-group="'+(fav(g)?'fav':'all')+'" data-id="'+g.id+'" draggable="'+(opt.sort==='manual')+'">'+btn('select:'+g.id,mini(g)+'<span>'+esc(g.name)+'</span>','game '+(g===current()?'sel':''),g.name)+more+'</div>'
+}
 function search(v){
  const found=games.filter(g=>g.name.toLowerCase().includes(v.toLowerCase().trim()));
  $('#results').innerHTML=v.trim()?found.map(item).join('')||'<p style="padding:12px">'+t('Игры не найдены','No games found')+'</p>':'';
  images()
 }
 function sidebar(){
- const top=$('#games')?.scrollTop||0,g=current(),favorites=games.filter(fav),list=games.filter(x=>!fav(x));
- if(opt.az)list.sort((a,b)=>a.name.localeCompare(b.name,opt.lang));
+ const top=$('#games')?.scrollTop||0,g=current(),visible=ordered(games.filter(v=>!opt.hidden.includes(v.id))),favorites=visible.filter(fav),list=visible.filter(x=>!fav(x));
+ if(opt.sort==='az')for(const group of [favorites,list])group.sort((a,b)=>a.name.localeCompare(b.name,opt.lang));
  const link=(a,n,label,on)=>btn(a,ico(n)+label,'link '+(on?'on':''));
- $('aside').innerHTML=(g?'<div id="current"><div class="row"><div class="name">'+mini(g)+'<span>'+esc(g.name)+'</span></div>'+
- circle('info','ellipsis',t('Об игре','Game details'),'pill')+circle('play','play',t('Играть','Play'),'blue')+'</div>'+
+ const signature=JSON.stringify([opt.lang,opt.sort,opt.order,opt.favorites,opt.hidden]);
+ const existing=$('#games');
+ if(existing&&existing.signature===signature&&existing.games===games){
+  existing.querySelector('.sel')?.classList.remove('sel');
+  if(g)existing.querySelector('[data-a="select:'+g.id+'"]')?.classList.add('sel');
+  for(const el of existing.querySelectorAll('.link'))el.classList.toggle('on',el.dataset.a==='lib'?page==='lib':page==='settings'&&tab!=='keys');
+  const currentPanel=$('#current');
+  if(g&&currentPanel){
+   if(currentPanel.querySelector('.more').dataset.a!=='menu:'+g.id){
+    currentPanel.querySelector('.name').innerHTML=mini(g)+'<span>'+esc(g.name)+'</span>';
+    currentPanel.querySelector('.more').dataset.a='menu:'+g.id;
+   }
+   for(const el of currentPanel.querySelectorAll('.link'))el.classList.toggle('on',el.dataset.a===page||el.dataset.a==='settings:keys'&&page==='settings'&&tab==='keys');
+  }
+  showRunning();return;
+ }
+ const panel=document.createElement('aside');
+ panel.innerHTML=(g?'<div id="current"><div class="row"><div class="name">'+mini(g)+'<span>'+esc(g.name)+'</span></div>'+
+ circle('menu:'+g.id,'ellipsis',t('Меню игры','Game menu'),'pill more')+circle('play','play',t('Играть','Play'),'blue')+'</div>'+
  link('game','sliders-horizontal',t('Модификации','Modifications'),page==='game')+
  link('settings:keys','keyboard',t('Горячие клавиши','Hotkeys'),page==='settings'&&tab==='keys')+
  link('info','info',t('Об игре','Game details'),page==='info')+'</div>':'')+
  '<div id="games">'+link('lib','library',t('Библиотека','Library'),page==='lib')+
  link('settings:general','settings',t('Настройки','Settings'),page==='settings'&&tab!=='keys')+
  (favorites.length?'<div class="section">'+ico('star')+t('Избранное','Favorites')+' · '+favorites.length+'</div>'+favorites.map(item).join(''):'')+
- '<div class="section">'+ico('gamepad-2')+t('Мои игры','My games')+' · '+list.length+circle('sort','arrow-down-up',opt.az?t('По последнему запуску','Most recent'):t('По алфавиту','Alphabetical'),opt.az?'yes':'')+'</div>'+list.map(item).join('')+'</div>';
- $('#games').scrollTop=top
+ '<div class="section">'+ico('gamepad-2')+t('Мои игры','My games')+' · '+list.length+circle('sort',opt.sort==='manual'?'grip':'arrow-down-up',t('Сортировка','Sort'),opt.sort!=='recent'?'yes':'')+'</div>'+list.map(item).join('')+'</div>';
+ const old=$('#games'),next=panel.querySelector('#games');
+ if(!old){$('aside').replaceChildren(...panel.childNodes)}
+ else{
+  const cur=$('#current'),fresh=panel.querySelector('#current');
+  if(!fresh)cur?.remove();
+  else if(!cur)$('aside').prepend(fresh);
+  else if(cur.querySelector('.more').dataset.a!==fresh.querySelector('.more').dataset.a||cur.lang!==opt.lang)cur.replaceWith(fresh);
+  else cur.querySelectorAll('.link').forEach((el,i)=>el.className=fresh.querySelectorAll('.link')[i].className);
+  const rows=new Map([...old.querySelectorAll('.entry')].map(el=>[el.dataset.id,el]));
+  for(const row of next.querySelectorAll('.entry')){
+   const el=rows.get(row.dataset.id);
+   if(el&&old.lang===opt.lang&&el.querySelector('.game').title===row.querySelector('.game').title){
+    el.firstElementChild.className=row.firstElementChild.className;
+    el.draggable=row.draggable;el.dataset.group=row.dataset.group;
+    row.replaceWith(el);
+   }
+  }
+  old.replaceChildren(...next.childNodes);
+ }
+ if($('#current'))$('#current').lang=opt.lang;
+ $('#games').lang=opt.lang;$('#games').signature=signature;$('#games').games=games;
+ $('#games').scrollTop=top;showRunning()
 }
 const hot=(title,desc,control='')=>'<div class="hot glass"><div><b>'+title+'</b>'+(desc?'<p>'+desc+'</p>':'')+'</div>'+control+'</div>';
 function game(g){
@@ -126,10 +186,10 @@ function game(g){
  '<section class="notice">'+art+'<h2>'+t('Для этой игры нет модов','No mods for this game')+'</h2></section>')+'</div>'
 }
 function library(){
- const list=filter===2?games.filter(fav):filter===1?games.filter(g=>g.last).slice(0,10):games;
+ const list=filter===3?games.filter(g=>opt.hidden.includes(g.id)):filter===2?games.filter(fav):filter===1?games.filter(g=>g.last).slice(0,10):games;
  return '<div class="sheet"><div class="row"><h1>'+t('Библиотека','Library')+'</h1>'+circle('scan','rotate-ccw',t('Обновить','Refresh'),'pill')+'</div><div class="nav">'+
- [t('Все','All'),t('Недавно','Recent'),t('Избранное','Favorites')].map((n,i)=>btn('filter:'+i,n,filter===i?'on':'')).join('')+'</div><div class="grid">'+
- (list.map(g=>btn('select:'+g.id,'<div class="tile">'+img(g)+'</div><b>'+esc(g.name)+'</b>','glass',g.name)).join('')||
+ [t('Все','All'),t('Недавно','Recent'),t('Избранное','Favorites'),t('Скрытые','Hidden')].map((n,i)=>btn('filter:'+i,n,filter===i?'on':'')).join('')+'</div><div class="grid">'+
+ (list.map(g=>'<div class="card">'+btn('select:'+g.id,'<div class="tile">'+img(g)+'</div><b>'+esc(g.name)+'</b>','glass',g.name)+circle('menu:'+g.id,'ellipsis',t('Меню','Menu'),'more')+'</div>').join('')||
  '<p>'+t('В списке нет игр','No games in this list')+'</p>')+'</div></div>'
 }
 function sw(action,label,on){
@@ -161,6 +221,7 @@ function settings(){
  const tabs={general:t('Общие','General'),design:t('Внешний вид','Appearance'),effects:t('Эффекты','Effects'),steam:t('Библиотека','Library'),keys:t('Горячие клавиши','Hotkeys'),updates:t('Обновления','Updates'),about:t('О программе','About')};
  let content='';
  if(tab==='general')content=hot(t('Язык','Language'),t('Для интерфейса и статуса Discord','Interface and Discord activity'),'<div class="row">'+btn('lang:ru','Русский',opt.lang==='ru'?'blue':'pill')+btn('lang:en','English',opt.lang==='en'?'blue':'pill')+'</div>')+
+ flag('tray',t('Сворачивать в трей при запуске игры','Minimize to tray on launch'))+
  flag('discord',t('Активность в Discord','Discord Rich Presence'),t('Показывать KuroCore, название запущенной через него игры и время сессии.','Show KuroCore, the game launched from it and session time.'))+'<p class="sub" id="presence">'+presenceText()+'</p>';
  if(tab==='keys')content=hot(t('Горячие клавиши не назначены','No hotkeys assigned'),t('Назначения появятся вместе с игровыми функциями. По умолчанию клавиши будут свободны.','Assignments will become available with game features. All shortcuts will be optional.'),ico('keyboard'));
  if(tab==='design')content='<div class="themes">'+Object.entries(themes).map(([name,[base,accent]])=>btn('theme:'+name,'<span style="background:'+base+';color:'+accent+'">'+logo+'</span>'+name+(opt.theme===name?ico('check'):''),'glass '+(opt.theme===name?'chosen':''))).join('')+'</div>'+
@@ -180,12 +241,136 @@ function presenceText(){
  const words={connected:t('Подключено','Connected'),error:t('Discord отклонил запрос','Discord rejected the request'),offline:t('Нет связи с Discord','Discord is offline')};
  return words[activity]||t('Подключение…','Connecting…')
 }
+let running=null,anchor=null;
+const menu=document.createElement('div');
+menu.id='popup';menu.hidden=true;document.body.append(menu);
+function closeMenu(focus=false){
+ menu.hidden=true;menu.replaceChildren();
+ if(focus)anchor?.focus({preventScroll:true});
+ anchor=null;
+}
+function popup(g,target,x,y){
+ if(anchor===target&&!menu.hidden){closeMenu();return}
+ anchor=target;
+ const r=target.getBoundingClientRect();
+ const hidden=opt.hidden.includes(g.id);
+ const action=(cmd,icon,label)=>btn(cmd+':'+g.id,ico(icon)+label,'link');
+ menu.innerHTML='<div class="preview">'+img(g,'hero')+mini(g)+'<b>'+esc(g.name)+'</b>'+circle('play:'+g.id,'play',t('Играть','Play'),'blue')+'</div>'+
+ action('favorite','star',fav(g)?t('Убрать из избранного','Unfavorite'):t('В избранное','Favorite'))+
+ action('artwork','palette',t('Обложка и баннер','Cover and banner'))+
+ action('directory','grid-2x2',t('Открыть папку игры','Open game folder'))+
+ action('store','external-link',t('Страница Steam','Steam store page'))+
+ action('hide',hidden?'check':'circle-minus',hidden?t('Вернуть в боковую панель','Show in sidebar'):t('Скрыть из боковой панели','Hide from sidebar'));
+ menu.hidden=false;
+ menu.style.left=Math.max(8,Math.min(x??r.right+8,innerWidth-menu.offsetWidth-8))+'px';
+ menu.style.top=Math.max(8,Math.min(y??r.top,innerHeight-menu.offsetHeight-8))+'px';
+ images();showRunning();
+ menu.querySelector('button:not(:disabled)')?.focus({preventScroll:true})
+}
+window.addEventListener('resize',()=>closeMenu());
+document.addEventListener('scroll',e=>{if(!menu.hidden&&!menu.contains(e.target))closeMenu()},true);
+document.addEventListener('contextmenu',e=>{
+ const target=e.target.closest('[data-a^="select:"],.more,#current .name,#cover');
+ if(!target)return;
+ const g=games.find(v=>v.id===target.dataset.a?.split(':')[1])||current();
+ if(g){e.preventDefault();popup(g,target,e.clientX,e.clientY)}
+});
+function showRunning(){
+ for(const button of document.querySelectorAll('[data-a="play"],[data-a^="play:"]')){
+  const id=button.dataset.a.split(':')[1]||opt.selected;
+  const active=!!running&&running===id;
+  const label=active?t('Игра запущена','Running'):t('Играть','Play');
+  button.disabled=active;
+  button.title=label;button.setAttribute('aria-label',label);
+  button.innerHTML=ico(active?'check':'play')+(button.classList.contains('play')?label:'');
+ }
+}
+window.kuro.running(id=>{running=id;showRunning()});
+const editor=document.createElement('dialog');
+editor.id='editor';editor.setAttribute('aria-labelledby','art-title');document.body.append(editor);
+async function edit(g){
+ const data=await requestArt(g.id);
+ const block=(kind,title)=>'<section><b>'+title+'</b><div class="sample sample-'+kind+'">'+img(g,kind)+'</div>'+
+ btn('pickart:'+kind,t('Выбрать файл','Choose file'),'blue')+
+ (data.custom?.[kind]?btn('resetart:'+kind,t('Вернуть из Steam','Restore Steam image'),'pill'):'')+'</section>';
+ editor.dataset.game=g.id;
+ editor.innerHTML='<div class="row"><h2 id="art-title">'+esc(g.name)+'</h2>'+circle('dismiss','x',t('Закрыть','Close'))+'</div>'+
+ '<div class="samples">'+block('cover',t('Обложка','Cover'))+block('hero',t('Баннер','Banner'))+'</div>'+
+ '<p class="sub">'+t('PNG или JPEG · до 24 МБ. Копии хранятся в KuroCore.','PNG or JPEG · up to 24 MB. Copies stay in KuroCore.')+'</p>'+
+ ((!opt.backdrop||opt.wall)?'<p>'+t('Чтобы видеть баннер на странице игры, включите баннеры и отключите обои в настройках.','Enable banners and turn off wallpaper to see the banner on the game page.')+'</p>':'')+'<p role="alert"></p>';
+ if(!editor.open)editor.showModal();
+ images()
+}
+async function changeArt(kind,reset){
+ const id=editor.dataset.game,g=games.find(v=>v.id===id);
+ if(!g||editor.hasAttribute('inert'))return;
+ editor.inert=true;
+ try{
+  if(!await window.kuro.editArt(id,kind,reset))return;
+  cache.delete(id);
+  for(const im of document.querySelectorAll('img[data-id="'+id+'"]')){
+   if(editor.contains(im))continue;
+   im.parentElement.querySelector('.ambient')?.remove();
+   im.outerHTML=img(g,im.dataset.kind);
+  }
+  images();
+  if(editor.open){editor.inert=false;await edit(g)}
+ }catch{editor.querySelector('[role=alert]').textContent=t('Не удалось сохранить. Выберите PNG или JPEG до 24 МБ.','Could not save. Choose a PNG or JPEG up to 24 MB.')}
+ finally{editor.inert=false}
+}
+function reorder(id,other){
+ const order=ordered(games).map(g=>g.id);
+ const index=order.indexOf(other);
+ if(index<0||!order.includes(id)||id===other)return;
+ order.splice(order.indexOf(id),1);order.splice(index,0,id);
+ opt.order=order;save();sidebar();images();
+}
+function ordered(list){
+ if(opt.sort!=='manual')return list;
+ const rank=new Map(opt.order.map((id,i)=>[id,i]));
+ return [...list].sort((a,b)=>(rank.get(a.id)??Infinity)-(rank.get(b.id)??Infinity));
+}
+let dragged;
+document.addEventListener('dragstart',e=>{
+ const row=e.target.closest('#games .entry');
+ if(!row||opt.sort!=='manual'){e.preventDefault();return}
+ dragged=row; e.dataTransfer.setData('text/plain',row.dataset.id);
+});
+document.addEventListener('dragover',e=>{
+ const row=e.target.closest('#games .entry');
+ if(dragged&&row&&row.dataset.group===dragged.dataset.group){e.preventDefault();row.classList.add('drop')}
+});
+document.addEventListener('dragleave',e=>e.target.closest('.entry')?.classList.remove('drop'));
+document.addEventListener('drop',e=>{
+ const row=e.target.closest('#games .entry');
+ if(dragged&&row&&row.dataset.group===dragged.dataset.group){
+  e.preventDefault();const id=dragged.dataset.id;dragged=null;
+  row.classList.remove('drop');reorder(id,row.dataset.id)
+ }
+});
+document.addEventListener('dragend',()=>{dragged=null;document.querySelectorAll('.drop').forEach(el=>el.classList.remove('drop'))});
+
 function render(keep=false){
  const main=$('main'),y=keep?main.scrollTop:0;
- apply();header();sidebar();
+ apply();
+ if(!$('header').children.length||$('header').lang!==opt.lang){header();$('header').lang=opt.lang}
+ $('[data-a=prev]').disabled=!back.length;$('[data-a=next]').disabled=!forward.length;
+ sidebar();
+ const previous=$('#art'),focus=document.activeElement?.dataset.a;
+ const oldCover=$('#cover');
  const g=current();
+ main.classList.remove('scrolled');
  main.innerHTML=page==='settings'?settings():!g?'<div class="sheet">'+hot(t('Игры Steam не найдены','No Steam games found'),t('Выберите папку Steam с каталогом steamapps.','Choose the Steam folder containing steamapps.'),btn('folder',t('Выбрать папку','Select folder'),'blue'))+'</div>':page==='lib'?library():game(g);
- images();main.scrollTop=y;$('.nav .on')?.scrollIntoView({block:'nearest',inline:'nearest'});main.scrollTop=y
+ if(previous&&$('#art')){
+  if(previous.querySelector('.back')?.dataset.id===opt.selected)$('#art').replaceWith(previous);
+  else if(previous.querySelector('.back.ready')&&!opt.low&&opt.motion){
+   previous.removeAttribute('id');previous.className='outgoing';
+   main.prepend(previous);setTimeout(()=>previous.remove(),350)
+  }
+ }
+ if(oldCover&&$('#cover')&&oldCover.querySelector('img')?.dataset.id===opt.selected)$('#cover').replaceWith(oldCover);
+ if(focus)main.querySelector('[data-a="'+CSS.escape(focus)+'"]')?.focus({preventScroll:true});
+ showRunning();images();main.scrollTop=y;$('.nav .on')?.scrollIntoView({block:'nearest',inline:'nearest'});main.scrollTop=y
 }
 async function scan(mode){
  if(busy)return;busy=true;
@@ -193,7 +378,9 @@ async function scan(mode){
   const result=await (mode==='folder'||mode==='auto'?window.kuro.folder(mode==='auto'):window.kuro.list());
   if(!result)return;
   if(result.error) return toast(t('В папке нет steamapps','Missing steamapps folder'));
-  games=result.games;root=result.root;cache.clear();opt.selected=current()?.id||'';render();
+  running=result.running;games=result.games;root=result.root;cache.clear();remote.clear();
+  document.querySelectorAll('img[data-id]').forEach(im=>im.outerHTML=img({id:im.dataset.id},im.dataset.kind));
+  $('#art .ambient')?.remove();opt.selected=current()?.id||'';render();
   if(mode)toast(t('Найдено приложений · ','Apps found · ')+games.length)
  }catch(e){toast(t('Не удалось загрузить библиотеку Steam','Could not load Steam library'));console.error(e)}finally{busy=false}
 }
@@ -209,25 +396,55 @@ document.addEventListener('click',async e=>{
  const button=e.target.closest('button[data-a]');
  if(!e.target.closest('#center'))$('#results').innerHTML='';
  if(!button)return;
- const [a,k]=button.dataset.a.split(':'),g=current();
+ const [a,k]=button.dataset.a.split(':'),g=games.find(v=>v.id===k)||current();
+ if(a==='menu')return popup(g,button);
+ closeMenu();
  switch(a){
- case 'select':return go('game',k);
+ case 'select':$('#q').value='';search('');return go('game',k);
+ case 'dismiss':return editor.close();
+ case 'pickart':case 'resetart':return changeArt(k,a==='resetart');
+ case 'artwork':return edit(g);
+ case 'directory':case 'store':
+  try{if(!await window.kuro.openGame(g.id,a==='store'))throw Error()}catch{toast(t('Не удалось открыть','Could not open'))}
+  return;
+ case 'hide':
+  opt.hidden=opt.hidden.includes(k)?opt.hidden.filter(id=>id!==k):[...opt.hidden,k];
+  if(page==='lib'&&filter===3)render(true);else{save();sidebar();images()}
+  return;
  case 'game':case 'lib':case 'info':case 'settings':return go(a,opt.selected,k);
  case 'next':case 'prev':return move(a==='prev');
  case 'scan':case 'folder':case 'auto':return scan(a);
  case 'clear':case 'pick':return wallpaper(a);
- case 'favorite':opt.favorites=fav(g)?opt.favorites.filter(i=>i!==g.id):[...opt.favorites,g.id];break;
- case 'sort':opt.az=!opt.az;save();sidebar();images();return;
+ case 'favorite':opt.favorites=fav(g)?opt.favorites.filter(i=>i!==g.id):[...opt.favorites,g.id];
+  if(page==='lib'&&filter===2)return render(true);
+  save();sidebar();images();
+  if(current()===g&&$('.opts')){
+   const star=$('.opts button');star.classList.toggle('yes',fav(g));
+   star.title=fav(g)?t('Убрать из избранного','Unfavorite'):t('В избранное','Favorite');
+   star.setAttribute('aria-label',star.title);
+  }
+  return;
+ case 'sort':
+  opt.sort={recent:'az',az:'manual',manual:'recent'}[opt.sort];
+  toast({recent:t('По последнему запуску','Most recent'),az:t('По алфавиту','Alphabetical'),manual:t('Ручной порядок · перетаскивайте игры внутри группы','Manual · drag within each group')}[opt.sort]);
+  save();sidebar();images();return;
  case 'lang':opt.lang=k;break;
  case 'filter':filter=Number(k);break;
- case 'flag':opt[k]=!opt[k];break;
+ case 'flag':
+  opt[k]=!opt[k];apply();button.classList.toggle('on',opt[k]);button.setAttribute('aria-checked',opt[k]);
+  if(k==='discord')$('#presence').textContent=presenceText();
+  if(k==='online'){
+   if(!opt.online)remote.clear();
+   document.querySelectorAll('img[data-id]').forEach(im=>im.outerHTML=img({id:im.dataset.id},im.dataset.kind));images();
+  }
+  return;
  case 'theme':opt.theme=k;opt.dynamic=false;opt.accent='';break;
  case 'reset':for(const option of ['theme','dynamic','accent','scale','blur','alpha','radius','fit','wall','backdrop','shade','soft'])opt[option]=defaults[option];break;
  case 'github':return window.kuro.github();
  case 'update':try{await window.kuro.update(k)}catch{toast(t('Ошибка обновления','Update failed'))}return;
  case 'play':
   button.disabled=true;
-  try{if(!await window.kuro.run(g.id))throw Error()}catch{toast(t('Не удалось открыть Steam','Could not open Steam'))}finally{button.disabled=false}
+  try{if(!await window.kuro.run(g.id,opt.tray))throw Error()}catch{toast(t('Не удалось открыть Steam','Could not open Steam'))}finally{button.disabled=running===g.id}
   return;
  }
  render(page==='settings')
@@ -240,6 +457,8 @@ document.addEventListener('input',e=>{
 });
 document.addEventListener('change',e=>{if(e.target.id==='accent')render(true)});
 document.addEventListener('keydown',e=>{
+ if(editor.open)return;
+ if(e.key==='Escape'&&!menu.hidden){closeMenu(true);return}
  if(e.key==='Escape') {if($('#q').value){$('#q').value='';search('')}else move(true)}
  if(e.key==='Enter'&&e.target.id==='q')$('#results button')?.click();
  if(e.ctrlKey&&e.code==='KeyF')$('#q').focus();
@@ -252,7 +471,8 @@ window.kuro.onUpdate(receive);
 window.kuro.update('state').then(receive);
 wallpaper('read').then(()=>scan());
 document.addEventListener('pointerdown',e=>{
- if(!e.target.closest('#center'))$('#results').innerHTML=''
+ if(!e.target.closest('#center')&&!menu.contains(e.target))$('#results').innerHTML=''
+ if(!menu.hidden&&!menu.contains(e.target)&&!anchor?.contains(e.target))closeMenu();
  const b=e.target.closest('button');if(!b||!opt.motion||opt.low)return
  let r=b.getBoundingClientRect(),w=document.createElement('i');w.className='wave';w.style.left=e.clientX-r.left+'px';w.style.top=e.clientY-r.top+'px';b.append(w);setTimeout(()=>w.remove(),560)
 })
@@ -260,3 +480,12 @@ document.addEventListener('pointermove',e=>{
  let b=e.target.closest('button');if(!b||!opt.motion||opt.low)return
  let r=b.getBoundingClientRect();b.style.setProperty('--x',e.clientX-r.left+'px');b.style.setProperty('--y',e.clientY-r.top+'px')
 })
+$('main').addEventListener('scroll',()=>{
+ const main=$('main'),hero=$('.hero');
+ if(!hero)return;
+ const compact=main.scrollTop>22;
+ if(compact===main.classList.contains('scrolled'))return;
+ const height=hero.offsetHeight;
+ main.classList.toggle('scrolled',compact);
+ hero.style.marginBottom=compact?Math.max(0,height-hero.offsetHeight)+'px':'';
+});

@@ -40,17 +40,30 @@ function scan(root){
    const id=file.match(/^appmanifest_(\d{1,10})\.acf$/i)?.[1];if(!id)continue;
    const a=vdf(read(path.join(base,file))).appstate;
    if(!a||id!==a.appid||!(Number(a.stateflags)&4)||!a.name||!a.installdir||id==='228980'||/^(Proton |Steam Linux Runtime|Steamworks Common Redistributables|SteamVR$)/i.test(a.name))continue;
-   if(!fs.existsSync(path.join(base,'common',a.installdir)))continue;
+   if(typeof a.installdir!=='string'||/[\\/:]/.test(a.installdir)||/^\.+$/.test(a.installdir))continue;
+   const folder=path.join(base,'common',a.installdir);
+   try{if(!fs.statSync(folder).isDirectory())continue}catch{continue}
    const last=Number(a.lastplayed);
-   games.set(id,{id,name:String(a.name),last:Number.isSafeInteger(last)&&last>0&&last<Date.now()/1000+86400?last:0});
+   games.set(id,{id,folder,name:String(a.name),last:Number.isSafeInteger(last)&&last>0&&last<Date.now()/1000+86400?last:0});
   }
  }
  return [...games.values()].sort((a,b)=>b.last-a.last||a.name.localeCompare(b.name,'ru'));
 }
 function cachedArt(root,id){
  const base=path.join(root,'appcache','librarycache'),sub=path.join(base,id);
- const files=dir(sub).map(f=>path.join(sub,f));
+ const files=[];
+ function collect(folder,depth){
+  let entries;
+  try{entries=fs.readdirSync(folder,{withFileTypes:true})}catch{return}
+  for(const entry of entries){
+   const file=path.join(folder,entry.name);
+   if(entry.isFile())files.push(file);
+   else if(depth&&entry.isDirectory())collect(file,depth-1);
+  }
+ }
+ collect(sub,2);
+ for(const ext of ['jpg','png','ico'])files.push(path.join(base,id+'_icon.'+ext));
  for(const type of ['library_hero','library_600x900','header','capsule_616x353'])for(const ext of ['jpg','png'])files.push(path.join(base,id+'_'+type+'.'+ext));
- return files.filter(f=>/\.(jpe?g|png|webp)$/i.test(f)&&fs.existsSync(f));
+ return files.filter(f=>/\.(jpe?g|png|webp|ico)$/i.test(f)&&fs.existsSync(f));
 }
 module.exports={detect,scan,cachedArt,vdf};
