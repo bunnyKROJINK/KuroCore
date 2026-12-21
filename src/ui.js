@@ -91,53 +91,6 @@ function hero(g){
  return `<section class="hero ${opt.layout==='cinema'?'':'panel'}">${opt.layout!=='cinema'&&opt.backdrop?img(g,'hero'):''}<div class="chip"><i class="dot"></i>Steam　·　Установлено</div><h1>${esc(g.name)}</h1><div class="line">${launchBtn(g)}${btn('favorite',icon('star',fav(g)),'',fav(g)?'Убрать из избранного':'В избранное')}${btn('page:details','Об игре')}</div></section>`
 }
 function info(g){return `<section class="panel pad info scroll stack"><div class="cover">${img(g,'cover')}</div><h3>${esc(g.name)}</h3><div class="row"><small>Последний запуск</small>${date(g)}</div><div class="row"><small>Steam App ID</small>${g.id}</div></section>`}
-const functions=['Бесконечное здоровье','Строительство без ресурсов','Всегда критический удар','Последователи не голодают'];
-let status={mode:'checking'},pending=null,installing=false,reading=false;
-function controls(g){
- if(g.id!=='1313140')return '<section id="mods" class="panel pad scroll"><p>Для этой игры читов нет.</p></section>';
- const live=status.mode==='live';
- const message=installing?'Установка…':pending?'Ждём подтверждения игры…':live?
-  (status.mask?'Подключено  ·  Включено '+functions.filter((_,i)=>status.bits&(1<<i)).length+' из 4':'Загрузите сохранение') :
-  ({checking:'Проверяем подключение…',absent:'Модуль не установлен',missing:'Не найдена папка игры',offline:'Нет связи с модулем. Запустите игру.'})[status.mode];
- return '<section id="mods" class="panel pad scroll"><div class="modhead"><h3>Читы</h3><span role="status">'+message+'</span>'+
- (status.mode==='absent'&&!installing?btn('install','Установить модуль','primary'):'')+'</div><div class="modgrid">'+
- functions.map((name,i)=>{
-  const available=live&&!!(status.mask&(1<<i)),on=available&&!!(status.bits&(1<<i));
-  const waiting=pending?.index===i;
-  const label=waiting?'…':available?(on?'Вкл':'Выкл'):live&&status.mask?'Недоступно':'—';
-  return '<div class="modrow"><span>'+name+'</span><small>'+label+'</small><button type="button" class="toggle '+(on?'active':'')+'" role="switch" aria-label="'+name+'" aria-checked="'+on+'" data-a="mod:'+i+'" '+(!available||pending?'disabled':'')+'></button></div>';
- }).join('')+'</div></section>';
-}
-function refreshPanel(){
- const el=$('mods');
- if(el&&current())el.outerHTML=controls(current());
-}
-async function poll(){
- if(reading||!$('mods')||current()?.id!=='1313140'||!window.kuro.mods)return;
- reading=true;
- try{
-  const next=await window.kuro.mods();
-  let changed=JSON.stringify(next)!==JSON.stringify(status);
-  status=next;
-  if(pending&&(status.session!==pending.session||pending.ack===status.ack||Date.now()>pending.until)){
-   if(status.session!==pending.session||status.ack!==pending.ack||!!(status.bits&(1<<pending.index))!==pending.on)
-    toast('Игра не подтвердила изменение');
-   pending=null;changed=true;
-  }
-  if(changed)refreshPanel();
- }catch{status={mode:'offline'};pending=null;refreshPanel()}
- finally{reading=false}
-}
-async function toggleMod(index){
- if(pending||status.mode!=='live'||!(status.mask&(1<<index)))return;
- const cmd=pending={session:status.session,index,on:!(status.bits&(1<<index)),until:Date.now()+6500};
- refreshPanel();
- try{
-  cmd.ack=await window.kuro.change(cmd.session,index,cmd.on);
-  if(!cmd.ack)throw Error();
- }catch{pending=null;status={mode:'checking'};refreshPanel();toast('Нет подтверждения от игры')}
- poll();
-}
 let presenceText='Отключено';
 function discord(){
  window.kuro.discord?.(opt.discord?opt.clientId:'');
@@ -147,10 +100,10 @@ window.kuro.presence?.(s=>{
  if($('presence'))$('presence').textContent=s;
 });
 discord();
-setInterval(poll,650);
+
 
 function home(g){
- const h=hero(g),lib=controls(g),all=sorted();
+ const h=hero(g),lib='<section id="mods" class="panel pad scroll"><p>Для этой игры читов нет.</p></section>',all=sorted();
  switch(opt.layout){
  case 'classic':return library()+h+info(g)+lib;
  case 'shelf':return '<section class="strip scroll">'+all.map(game).join('')+'</section>'+h+lib+'<div class="panel bottom">'+esc(g.name)+'<span class="muted"> · '+date(g)+'</span>'+btn('scan',icon('repeat')+'Обновить')+'</div>';
@@ -228,7 +181,7 @@ function preferences(){
  flag('discord','Показывать активность в Discord','Показывает только «В лаунчере KuroCore». Названия игр и читы остаются на компьютере.')+
  '<p id="presence">'+esc(presenceText)+'</p>'
  }else if(tab==='updates'){content='<div id="updatePage" style="margin-top:24px">'+updatePanel()+'</div>'}
- else content='<h3>KuroCore '+esc(updateState.current)+' · Windows x64</h3><p>Библиотека и запуск установленных игр Steam. Экспериментальный модуль для Cult of the Lamb.</p>';
+ else content='<h3>KuroCore '+esc(updateState.current)+' · Windows x64</h3><p>Библиотека и запуск установленных игр Steam.</p>';
  return '<div class="prefHead"><h2>Настройки</h2><div class="sections">'+Object.entries(tabs).map(([k,v])=>btn('tab:'+k,v,k===tab?'chosen':'')).join('')+'</div></div><article class="scroll">'+content+'</article>'
 }
 function scene(g){
@@ -239,7 +192,7 @@ function selectGame(id){
  const g=current();
  if(page!=='home'){page='home';filter='all';query='';draw();return}
  paint();scene(g);
- status={mode:'checking'};refreshPanel();poll();
+
  document.querySelectorAll('.game').forEach(el=>el.classList.toggle('selected',el.dataset.a==='game:'+id));
  document.querySelector('.hero').outerHTML=hero(g);
  const details=document.querySelector('.info');
@@ -259,7 +212,7 @@ function draw(animate=true){
  p.className=(page==='home'&&g?opt.layout:page)+(animate?' arrive':'');
  if(page==='settings')p.innerHTML=preferences();
  else if(!g)p.innerHTML='<section class="panel stack empty"><h2>'+(root?'Установленные игры не найдены':'Где находится Steam?')+'</h2><p>Выберите папку Steam, внутри которой находится steamapps. Все подключённые библиотеки будут проверены автоматически.</p>'+btn('folder','Выбрать папку Steam','primary')+btn('scan','Повторить поиск')+'</section>';
- else if(page==='home'){status={mode:'checking'};p.innerHTML=home(g);poll()}
+ else if(page==='home')p.innerHTML=home(g);
  else if(page==='library')p.innerHTML=library();
  else p.innerHTML='<section class="panel pad scroll"><div class="line">'+btn('page:home','← Назад')+launchBtn(g)+'</div><br><div class="line">'+info(g)+'<div class="stack"><h2>'+esc(g.name)+'</h2><p>Установлено через Steam</p>'+btn('favorite',fav(g)?'Убрать из избранного':'Добавить в избранное')+'</div></div></section>';
  images()
@@ -277,14 +230,6 @@ document.addEventListener('click',async e=>{
  const [a,k]=button.dataset.a.split(':'),g=current();
  const top=document.querySelector('article')?.scrollTop||0;
  switch(a){
- case 'mod':return toggleMod(Number(k));
- case 'install':
-  if(installing)return;
-  installing=true;refreshPanel();
-  try{const msg=await window.kuro.install();if(msg)toast(msg)}
-  catch{toast('Не удалось установить модуль')}
-  finally{installing=false;refreshPanel();poll()}
-  return;
  case 'later':$('updateDialog').close();return;
  case 'showUpdate':$('updateDialog').innerHTML=updatePanel(true);$('updateDialog').showModal();return;
  case 'update':
@@ -346,7 +291,7 @@ window.kuro.update('state').then(receiveUpdate);
 
 function water(e){
  if(opt.low||!opt.motion||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
- const b=e.target.closest('button:not(:disabled),.modrow');
+ const b=e.target.closest('button:not(:disabled)');
  if(!b)return;
  const r=b.getBoundingClientRect();
  b.style.setProperty('--x',e.clientX-r.left+'px');

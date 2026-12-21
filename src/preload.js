@@ -1,8 +1,5 @@
 const {contextBridge,ipcRenderer}=require('electron');
 contextBridge.exposeInMainWorld('kuro',{
- mods:()=>ipcRenderer.invoke('cult-state'),
- install:()=>ipcRenderer.invoke('cult-install'),
- change:(session,index,on)=>ipcRenderer.invoke('cult-change',session,index,on),
  discord:id=>ipcRenderer.send('discord',id),
  presence:fn=>ipcRenderer.on('presence',(_,s)=>fn(s)),
  caption:light=>ipcRenderer.send('caption',light===true),

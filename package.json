@@ -1,7 +1,7 @@
 {
   "name": "kurocore",
   "productName": "KuroCore",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "private": true,
   "description": "A customizable Steam launcher for Windows with four layouts, seven themes and in-app updates.",
   "author": "KuroCore",
@@ -10,7 +10,7 @@
     "start": "electron .",
     "test": "node --test test/*.test.js",
     "dist": "electron-builder --win nsis --x64 --publish never",
-    "predist": "dotnet build plugin/KuroCore.csproj -c Release && pwsh -NoProfile -NonInteractive -File build/frost.ps1"
+    "predist": "pwsh -NoProfile -NonInteractive -File build/frost.ps1"
   },
   "devDependencies": {
     "electron": "45.8.2",
@@ -47,16 +47,9 @@
     ],
     "releaseInfo": {
       "releaseNotesFile": "RELEASE_NOTES.md"
-    },
-    "extraResources": [
-      {
-        "from": "plugin/bin/Release/net472/KuroCore.dll",
-        "to": "KuroCore.dll"
-      }
-    ]
+    }
   },
   "dependencies": {
-    "adm-zip": "0.5.16",
     "electron-updater": "6.8.11"
   }
 }

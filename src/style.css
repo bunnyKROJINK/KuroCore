@@ -139,33 +139,22 @@ nav button{font-size:.96em;padding:.5em .9em}
 }
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 
-/* Session controls */
+/* Game availability */
 #page.cinema{grid-template-rows:minmax(0,1fr) auto}
 .cinema #mods{max-height:43vh;margin-bottom:1vh}
 .cinema .hero{justify-content:flex-start;padding-top:clamp(2em,9vh,8em)}
 [data-fit=contain] #scene .back{height:calc(100vh - 10em)}
 .bento #mods{grid-column:span 2}
-.modhead,.modrow{display:flex;align-items:center;gap:1em}
-.modhead{margin-bottom:1em;flex-wrap:wrap}
-.modhead span{color:var(--muted);font-size:.94em}
-.modhead button{font-size:.91em;margin-left:auto}
-.modgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.75em}
-.modrow{padding:.95em 1.15em;border-radius:calc(var(--radius)*.68);background:var(--glass);border:1px solid var(--line)}
-.modrow small{margin-left:auto}
-.modrow:has(.active){border-color:color-mix(in srgb,var(--tone) 55%,transparent)}
-.modrow .toggle{flex:none}
-.modrow .toggle:active:before{border-radius:40%;scale:1.13 .86}
-.classic .modgrid,.shelf .modgrid,.bento .modgrid{grid-template-columns:1fr}
 #client{background:var(--glass);border:1px solid var(--line);border-radius:10px;padding:.7em 1em;width:17em}
 @media (prefers-reduced-motion:no-preference){
- html:not(.still) :is(button,.modrow){position:relative;overflow:hidden}
+ html:not(.still) button{position:relative;overflow:hidden}
  html:not(.still) .strip .game{position:relative}
- html:not(.still) :is(button,.modrow):not(.rail .game)::after{
+ html:not(.still) button:not(.rail .game)::after{
   content:'';position:absolute;inset:0;pointer-events:none;opacity:0;
   background:radial-gradient(85px circle at var(--x) var(--y),#fff3,transparent);
   transition:opacity .28s
  }
- html:not(.still) :is(button,.modrow):not(.rail .game):hover::after{opacity:1}
+ html:not(.still) button:not(.rail .game):hover::after{opacity:1}
  .wave{position:absolute;border-radius:50%;width:10px;height:10px;background:#fff3;pointer-events:none;animation:wave .5s ease-out forwards}
  @keyframes wave{from{transform:translate(-50%,-50%)}to{opacity:0;transform:translate(-50%,-50%) scale(24)}}
 }
