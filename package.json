@@ -1,7 +1,7 @@
 {
   "name": "kurocore",
   "productName": "KuroCore",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "description": "A customizable Steam launcher for Windows with four layouts, seven themes and in-app updates.",
   "author": "KuroCore",
@@ -9,7 +9,8 @@
   "scripts": {
     "start": "electron .",
     "test": "node --test test/*.test.js",
-    "dist": "electron-builder --win nsis --x64 --publish never"
+    "dist": "electron-builder --win nsis --x64 --publish never",
+    "predist": "pwsh -NoProfile -NonInteractive -File build/frost.ps1"
   },
   "devDependencies": {
     "electron": "45.8.2",
@@ -25,10 +26,16 @@
     },
     "artifactName": "KuroCore-Setup-${version}.${ext}",
     "nsis": {
-      "oneClick": true,
+      "oneClick": false,
       "perMachine": false,
       "deleteAppDataOnUninstall": false,
-      "createDesktopShortcut": true
+      "createDesktopShortcut": true,
+      "allowElevation": false,
+      "include": "build/frost.nsh",
+      "installerLanguages": [
+        "ru_RU"
+      ],
+      "language": "1049"
     },
     "publish": [
       {

@@ -30,9 +30,30 @@ if(!app.requestSingleInstanceLock())app.quit();
 else{
  app.on('second-instance',()=>{if(win){if(win.isMinimized())win.restore();win.focus()}});
  app.whenReady().then(()=>{
-  win=new BrowserWindow({title:'KuroCore',width:1480,height:910,minWidth:1024,minHeight:690,backgroundColor:'#101e2c',autoHideMenuBar:true,webPreferences:{preload:path.join(__dirname,'preload.js'),contextIsolation:true,sandbox:true,nodeIntegration:false}});
+  win=new BrowserWindow({title:'KuroCore',titleBarStyle:'hidden',titleBarOverlay:{color:'#00000000',symbolColor:'#edf6ff',height:34},width:1480,height:910,minWidth:1024,minHeight:690,backgroundColor:'#101e2c',autoHideMenuBar:true,webPreferences:{preload:path.join(__dirname,'preload.js'),contextIsolation:true,sandbox:true,nodeIntegration:false}});
   win.removeMenu();win.webContents.setWindowOpenHandler(()=>({action:'deny'}));win.webContents.on('will-navigate',e=>e.preventDefault());
   win.webContents.session.setPermissionRequestHandler((wc,perm,cb)=>cb(false));
+  ipcMain.on('caption',(_,light)=>{
+   if(process.platform==='win32')win.setTitleBarOverlay({symbolColor:light?'#142e44':'#edf6ff'});
+  });
+  const wallpaper=path.join(app.getPath('userData'),'background.jpg');
+  ipcMain.handle('wallpaper',async(_,action)=>{
+   if(action==='clear'){await fs.promises.rm(wallpaper,{force:true});return ''}
+   if(action==='pick'){
+    const result=await dialog.showOpenDialog(win,{title:'Выберите обои',properties:['openFile'],
+     filters:[{name:'Изображения',extensions:['jpg','jpeg','png','webp']}]});
+    if(result.canceled)return null;
+    const file=result.filePaths[0];
+    if((await fs.promises.stat(file)).size>24*1024*1024)throw Error('Large image');
+    const image=nativeImage.createFromBuffer(await fs.promises.readFile(file));
+    if(image.isEmpty())throw Error('Invalid image');
+    const {width,height}=image.getSize();
+    const scaled=Math.max(width,height)>3840?image.resize(width>height?{width:3840}:{height:3840}):image;
+    await fs.promises.writeFile(wallpaper,scaled.toJPEG(92));
+   }
+   if(!fs.existsSync(wallpaper))return '';
+   return 'data:image/jpeg;base64,'+await fs.promises.readFile(wallpaper,'base64');
+  });
   ipcMain.handle('list',reload);
   ipcMain.handle('art',(_,id)=>allowed.has(id)?art(id):{});
   ipcMain.handle('run',async(_,id)=>{

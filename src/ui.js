@@ -6,11 +6,11 @@ function icon(k,filled=false){return `<svg viewBox="0 0 24 24" fill="${filled?'c
 const themes={
  'Nordic Frost':['#101e2c','#bbe6ff'],'Obsidian':['#0c0d12','#d7d4ee'],'Midnight Glass':['#0b1236','#92b7ff'],'Gothic Noir':['#240e1a','#ff98aa'],'Cyber Neon':['#10102b','#4ffbdd'],'Clean Light':['#e6f0fa','#84c9ff'],'Cozy Pastel':['#462f4a','#ffccda']
 };
-const defaults={layout:'cinema',theme:'Nordic Frost',blur:18,radius:21,alpha:9,motion:true,low:false,online:true,dynamic:false,accent:'',favorites:[],selected:'',backdrop:true};
+const defaults={layout:'cinema',scale:100,shade:38,soft:3,wall:false,fit:true,theme:'Nordic Frost',blur:18,radius:21,alpha:9,motion:true,low:false,online:true,dynamic:false,accent:'',favorites:[],selected:'',backdrop:true};
 let opt={...defaults};
 try{Object.assign(opt,JSON.parse(localStorage.settings||'{}'))}catch{}
 const layouts={classic:'Classic',shelf:'Shelf & Dock',bento:'Bento',cinema:'Cinema'};
-const tabs={design:'Внешний вид',effects:'Эффекты',steam:'Библиотека Steam',updates:'Обновления',about:'О программе'};
+const tabs={design:'Внешний вид',background:'Фон',effects:'Эффекты',steam:'Библиотека Steam',updates:'Обновления',about:'О программе'};
 let games=[],root='',page='home',tab='design',filter='all',query='',timer,busy=false;
 const cache=new Map(),session=new Map();
 const current=()=>games.find(g=>g.id===opt.selected)||games[0];
@@ -19,10 +19,28 @@ const time=g=>session.get(g.id)||g.last;
 const date=g=>session.has(g.id)?'Запрос отправлен в Steam':g.last?new Date(g.last*1000).toLocaleDateString('ru-RU',{day:'numeric',month:'short',year:'numeric'}):'Нет даты запуска';
 const btn=(a,t,c='',title='')=>`<button data-a="${a}" class="${c}" title="${esc(title)}">${t}</button>`;
 function toast(s){$('toast').textContent=s;clearTimeout(timer);timer=setTimeout(()=>$('toast').textContent='',3500)}
+let lightCaption;
+async function wallpaper(action){
+ try{
+  const url=await window.kuro.wallpaper(action);
+  if(url===null)return;
+  if(url)$('wall').src=url;else $('wall').removeAttribute('src');
+  if(action!=='read')opt.wall=!!url;
+  paint();
+  if(page==='settings'&&tab==='background')draw(false);
+ }catch{toast('Не удалось открыть обои. Выберите JPG или PNG до 24 МБ.')}
+}
+function hasWall(){return opt.wall&&$('wall').hasAttribute('src')}
 function paint(){
  const [base,tone]=themes[opt.theme],d=document.documentElement;
  const light=opt.theme==='Clean Light';
  d.className=[light?'light':'',opt.low?'low':'',opt.low||!opt.motion?'still':''].join(' ');
+ if(lightCaption!==light){lightCaption=light;window.kuro.caption?.(light)}
+ $('wall').hidden=!hasWall();
+ d.dataset.fit=opt.fit?'contain':'cover';
+ d.style.setProperty('--size',(14*opt.scale/100)+'px');
+ d.style.setProperty('--soft',(opt.low?0:opt.soft)+'px');
+ d.style.setProperty('--shade',opt.shade+'%');
  d.style.colorScheme=light?'light':'dark';
  const dynamic=opt.dynamic&&current()?'hsl('+((Number(current().id)*137.508)%360)+' 80% 78%)':null;
  const accent=dynamic||opt.accent||tone;
@@ -49,7 +67,13 @@ async function loadImage(im){
  }
  urls.push(...[a.header,a.cover,a.hero].filter(Boolean));
  const unique=[...new Set(urls)];
- im.onload=()=>im.classList.add('ready');
+ im.onload=()=>{
+  im.classList.add('ready');
+  if(im.parentElement===$('scene')&&!opt.low&&opt.fit){
+   const fill=new Image();fill.alt='';fill.className='ambient';fill.src=im.src;
+   im.before(fill);
+  }
+ };
  im.onerror=()=>{if(unique.length&&im.isConnected)im.src=unique.shift();else if(im.parentElement?.classList.contains('cover'))im.parentElement.hidden=true;else im.remove()};
  im.onerror()
 }
@@ -73,7 +97,7 @@ function home(g){
  case 'classic':return lib+h+info(g)+quick(all);
  case 'shelf':return '<section class="strip scroll">'+all.map(game).join('')+'</section>'+h+lib+'<div class="panel bottom">'+esc(g.name)+'<span class="muted"> · '+date(g)+'</span>'+btn('scan',icon('repeat')+'Обновить')+'</div>';
  case 'bento':return h+quick(all)+info(g)+lib;
- default:return '<aside class="rail panel scroll">'+[g,...all.filter(x=>x!==g)].slice(0,8).map(game).join('')+btn('page:library',icon('search'),'','Вся библиотека')+'</aside>'+h+lib;
+ default:return '<aside class="rail panel scroll">'+all.map(game).join('')+btn('page:library',icon('search'),'','Вся библиотека')+'</aside>'+h+lib;
  }
 }
 function quick(all){return '<section class="quick panel pad stack scroll"><h3>Избранное</h3>'+(all.filter(fav).map(game).join('')||'<p>Нажмите звезду рядом с кнопкой «Играть», чтобы закрепить игру здесь.</p>')+'</section>'}
@@ -128,20 +152,46 @@ function preferences(){
  let content;
  if(tab==='design'){
  const maps=['M2 4h16v48H2z M22 4h53v20H22z M22 28h53v24H22z M79 4h19v48H79z','M2 4h96v11H2z M2 19h30v24H2z M36 19h62v24H36z M2 47h96v5H2z','M2 4h44v21H2z M50 4h21v21H50z M75 4h23v48H75z M2 29h69v23H2z','M30 4h40v5H30z M3 14h6v32H3z M15 32h83v20H15z M15 17h36v9H15z'];
- content='<h3>Расположение блоков</h3><div class="layouts">'+Object.entries(layouts).map(([k,v],i)=>btn('layout:'+k,`<svg viewBox="0 0 100 56"><path fill="currentColor" opacity=".8" d="${maps[i]}"/></svg>`+v,k===opt.layout?'active':'')).join('')+'</div><h3>Тема</h3><div class="swatches">'+Object.entries(themes).map(([n,[b,a]])=>btn('theme:'+n,`<span class="sample" style="background:${b}"><i style="background:${a}"></i><i style="background:${a}88"></i></span>`+n,n===opt.theme?'active':'')).join('')+'</div>'+flag('dynamic','Акцент игры','У каждой игры свой стабильный оттенок.')+row('Свой цвет','Выбор цвета отключит акцент игры.',`<input type="color" id="accent" value="${opt.accent||themes[opt.theme][1]}">`)+btn('reset','Вернуть стандартное оформление')
+ content=range('scale','Масштаб интерфейса, %',75,125)+row('Размер по умолчанию','Ctrl + плюс или минус для изменения масштаба. Ctrl + 0 для сброса.',btn('normal','100%'))+'<h3>Расположение блоков</h3><div class="layouts">'+Object.entries(layouts).map(([k,v],i)=>btn('layout:'+k,`<svg viewBox="0 0 100 56"><path fill="currentColor" opacity=".8" d="${maps[i]}"/></svg>`+v,k===opt.layout?'active':'')).join('')+'</div><h3>Тема</h3><div class="swatches">'+Object.entries(themes).map(([n,[b,a]])=>btn('theme:'+n,`<span class="sample" style="background:${b}"><i style="background:${a}"></i><i style="background:${a}88"></i></span>`+n,n===opt.theme?'active':'')).join('')+'</div>'+flag('dynamic','Акцент игры','У каждой игры свой стабильный оттенок.')+row('Свой цвет','Выбор цвета отключит акцент игры.',`<input type="color" id="accent" value="${opt.accent||themes[opt.theme][1]}">`)+btn('reset','Вернуть стандартное оформление')
+ }else if(tab==='background'){
+ content='<h3>Обои</h3>'+row('Своё изображение','Локальная копия останется в профиле KuroCore. До 24 МБ.',
+ '<div class="line">'+btn('pick','Выбрать файл','primary')+($('wall').hasAttribute('src')?btn('clear','Удалить копию'):'')+'</div>')+
+ ($('wall').hasAttribute('src')?flag('wall','Показывать обои','В Cinema они заменяют фон игры.'):'')+
+ range('soft','Размытие обоев, px',0,36)+range('shade','Затемнение цветом темы, %',0,95)+
+ '<h3>Баннеры Steam</h3>'+flag('backdrop','Фон выбранной игры','Показывать иллюстрацию Steam в карточке игры или на фоне Cinema.')+
+ flag('fit','Баннер целиком','Вписать изображение в окно. Если отключить, края будут обрезаны.')
  }else if(tab==='effects'){
- content=flag('low','Режим для слабых ПК','Отключает размытие, тени и анимацию.')+flag('motion','Плавные переходы','Действуют при выключенном лёгком режиме.')+flag('backdrop','Фон выбранной игры','Показывать баннер Steam за элементами интерфейса.')+range('blur','Размытие стекла',0,36)+range('alpha','Плотность стекла',3,35)+range('radius','Скругление панелей',0,35)
+ content=flag('low','Режим для слабых ПК','Отключает размытие, тени и анимацию.')+flag('motion','Плавные переходы','Действуют при выключенном лёгком режиме.')+range('blur','Размытие стекла',0,36)+range('alpha','Плотность стекла',3,35)+range('radius','Скругление панелей',0,35)
  }else if(tab==='steam'){
  content=row('Папка Steam',esc(root||'Папка не найдена'),btn('folder','Выбрать папку'))+row('Установлено приложений',games.length,btn('scan','Обновить список'))+flag('online','Загружать недостающие обложки','Если изображения нет в локальном кэше, KuroCore запросит его у Steam по идентификатору игры.')+row('Автоматическое обнаружение','Сбросить выбранный вручную путь.',btn('auto','Найти Steam'))
  }else if(tab==='updates'){content='<div id="updatePage" style="margin-top:24px">'+updatePanel()+'</div>'}
  else content='<h3>KuroCore '+esc(updateState.current)+' · Windows x64</h3><p>Библиотека и запуск установленных игр Steam. Модификации и управление сохранениями пока недоступны.</p>';
- return '<aside class="panel stack pad"><h2>Настройки</h2>'+Object.entries(tabs).map(([k,v])=>btn('tab:'+k,v,k===tab?'active':'flat')).join('')+'<div class="flex"></div>'+btn('page:home','← К играм')+'</aside><article class="panel scroll"><h1>'+tabs[tab]+'</h1>'+content+'</article>'
+ return '<div class="prefHead"><h2>Настройки</h2><div class="sections">'+Object.entries(tabs).map(([k,v])=>btn('tab:'+k,v,k===tab?'chosen':'')).join('')+'</div></div><article class="scroll">'+content+'</article>'
+}
+function scene(g){
+ $('scene').innerHTML=g&&!hasWall()&&opt.backdrop&&page==='home'&&opt.layout==='cinema'?img(g,'hero'):'';
+}
+function selectGame(id){
+ opt.selected=id;
+ const g=current();
+ if(page!=='home'){page='home';filter='all';query='';draw();return}
+ paint();scene(g);
+ document.querySelectorAll('.game').forEach(el=>el.classList.toggle('selected',el.dataset.a==='game:'+id));
+ document.querySelector('.hero').outerHTML=hero(g);
+ const details=document.querySelector('.info');
+ if(details)details.outerHTML=info(g);
+ const dock=document.querySelector('.bottom');
+ if(dock){
+  dock.firstChild.textContent=g.name;
+  dock.querySelector('span').textContent=' · '+date(g);
+ }
+ images();
 }
 function draw(animate=true){
  paint();const g=current(),p=$('page');
  $('nav').innerHTML=[['home','Главная'],['library','Библиотека'],['settings',icon('gear')+'Настройки']].map(([k,n])=>btn('page:'+k,n,k===page?'active':'')).join('');
  drawRight();
- $('art').innerHTML=g&&opt.backdrop&&page==='home'&&opt.layout==='cinema'?img(g,'hero'):'';
+ scene(g);
  p.className=(page==='home'&&g?opt.layout:page)+(animate?' arrive':'');
  if(page==='settings')p.innerHTML=preferences();
  else if(!g)p.innerHTML='<section class="panel stack empty"><h2>'+(root?'Установленные игры не найдены':'Где находится Steam?')+'</h2><p>Выберите папку Steam, внутри которой находится steamapps. Все подключённые библиотеки будут проверены автоматически.</p>'+btn('folder','Выбрать папку Steam','primary')+btn('scan','Повторить поиск')+'</section>';
@@ -169,7 +219,9 @@ document.addEventListener('click',async e=>{
   try{await window.kuro.update(k)}catch{toast('Не удалось выполнить действие')}
   return;
  case 'page':page=k;query='';filter='all';break;
- case 'game':opt.selected=k;page='home';query='';filter='all';break;
+ case 'game':return selectGame(k);
+ case 'normal':opt.scale=100;break;
+ case 'pick':case 'clear':return wallpaper(a);
  case 'favorite':opt.favorites=fav(g)?opt.favorites.filter(x=>x!==g.id):[...opt.favorites,g.id];break;
  case 'tab':tab=k;break;
  case 'filter':filter=k;break;
@@ -182,7 +234,9 @@ document.addEventListener('click',async e=>{
   button.disabled=true;
   try{if(await window.kuro.run(k)){session.set(k,Math.floor(Date.now()/1000));toast('Запрос на запуск передан Steam')}else toast('Не удалось открыть Steam')}catch{toast('Ошибка запуска Steam')}finally{button.disabled=false}return;
  }
- draw(['page','game','tab'].includes(a));
+ const offsets=[...document.querySelectorAll('.rail,.list,.strip,.quick')].map(el=>[el.scrollLeft,el.scrollTop]);
+ draw(['page','tab'].includes(a));
+ if(a==='favorite')document.querySelectorAll('.rail,.list,.strip,.quick').forEach((el,i)=>el.scrollTo(...offsets[i]));
  if(page==='settings'&&!['page','tab'].includes(a))document.querySelector('article').scrollTop=top
 });
 document.addEventListener('input',e=>{
@@ -194,7 +248,19 @@ document.addEventListener('input',e=>{
 document.addEventListener('change',e=>{if(e.target.id==='accent')draw(false)});
 document.addEventListener('keydown',e=>{if($('updateDialog').open)return;if(e.key==='Escape'){page='home';draw()}if(e.ctrlKey&&e.key.toLowerCase()==='f')$('query')?.focus()});
 $('page').innerHTML='<div class="empty stack">Читаем библиотеку Steam…</div>';
-scan();
+document.addEventListener('keydown',e=>{
+ if(!e.ctrlKey||!['+','=','-','0'].includes(e.key))return;
+ e.preventDefault();
+ opt.scale=e.key==='0'?100:Math.max(75,Math.min(125,opt.scale+(e.key==='-'?-5:5)));
+ paint();
+ const slider=document.querySelector('[data-option="scale"]');
+ if(slider){slider.value=opt.scale;$('vscale').textContent=opt.scale}
+});
+async function start(){
+ if(window.kuro.wallpaper)await wallpaper('read');
+ await scan();
+}
+start();
 
 window.kuro.onUpdate(receiveUpdate);
 window.kuro.update('state').then(receiveUpdate);
