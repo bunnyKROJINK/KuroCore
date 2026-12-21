@@ -82,3 +82,11 @@ input[type=color]{height:38px;width:70px;border:0;background:none}
 .light .hero .back,.light #art img{opacity:.44}
 @media(max-height:780px){header{height:74px}.hero{gap:1.3vh}.hero h1{font-size:32px}.toolbar button{padding:.5em .8em}.settings article{padding:20px}.toolbar{margin-bottom:10px}}
 @media(max-width:1200px){#right{width:19%}.toolbar input{width:18vw}.classic .game .tile{width:3.1em}.classic .game,.bento .game{font-size:13px}.row .line{flex-wrap:wrap}.bento .toolbar input{width:155px}}
+#updateDialog{background:var(--base);color:var(--text);width:min(650px,90vw);border:1px solid var(--line);border-radius:var(--radius);box-shadow:0 24px 90px #0006;padding:32px}
+#updateDialog::backdrop{background:#050a14a6;backdrop-filter:blur(8px)}
+.updateCard{display:grid;gap:18px;min-width:0}
+.updateCard .notes{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55;max-height:40vh;overflow-y:auto;padding:20px;border-radius:var(--radius);background:var(--glass)}
+.updateCard progress{width:100%;accent-color:var(--tone)}
+.updateCard .line{flex-wrap:wrap}
+.updateCard .primary{font-size:1em}
+#right .primary{font-size:1em;padding:.6em 1em}

@@ -1,8 +1,48 @@
 {
-  "name":"kurocore","productName":"KuroCore","version":"0.1.0","private":true,
-  "description":"Steam library and launcher for Windows","author":"KuroCore",
-  "main":"src/main.js",
-  "scripts":{"start":"electron .","test":"node --test test/*.test.js","dist":"electron-builder --win portable --x64 --publish never"},
-  "devDependencies":{"electron":"45.8.2","electron-builder":"26.18.0"},
-  "build":{"appId":"io.kurocore.launcher","files":["src/**/*"],"win":{"signAndEditExecutable":false},"artifactName":"KuroCore-${version}.${ext}"}
+  "name": "kurocore",
+  "productName": "KuroCore",
+  "version": "0.2.0",
+  "private": true,
+  "description": "A customizable Steam launcher for Windows with four layouts, seven themes and in-app updates.",
+  "author": "KuroCore",
+  "main": "src/main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test test/*.test.js",
+    "dist": "electron-builder --win nsis --x64 --publish never"
+  },
+  "devDependencies": {
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "io.kurocore.launcher",
+    "files": [
+      "src/**/*"
+    ],
+    "win": {
+      "signAndEditExecutable": false
+    },
+    "artifactName": "KuroCore-Setup-${version}.${ext}",
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "deleteAppDataOnUninstall": false,
+      "createDesktopShortcut": true
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "bunnyKROJINK",
+        "repo": "KuroCore",
+        "releaseType": "release"
+      }
+    ],
+    "releaseInfo": {
+      "releaseNotesFile": "RELEASE_NOTES.md"
+    }
+  },
+  "dependencies": {
+    "electron-updater": "6.8.11"
+  }
 }

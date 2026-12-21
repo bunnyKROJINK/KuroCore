@@ -50,7 +50,17 @@ else{
    fs.writeFileSync(config(),JSON.stringify({root:folder}));
    return reload();
   });
-  win.loadFile(path.join(__dirname,'index.html'));
+  const preference=path.join(app.getPath('userData'),'updates.json');
+  let auto=true;
+  try{auto=JSON.parse(fs.readFileSync(preference,'utf8')).auto!==false}catch{}
+  const service=require('./updates').updates(
+    app.isPackaged&&process.platform==='win32'?require('electron-updater').autoUpdater:null,
+    app.getVersion(),auto,
+    state=>{if(win&&!win.isDestroyed())win.webContents.send('update-state',state)},
+    enabled=>fs.writeFileSync(preference,JSON.stringify({auto:enabled}))
+  );
+  ipcMain.handle('update',(_,cmd)=>service.action(cmd));
+  win.loadFile(path.join(__dirname,'index.html')).then(()=>service.start());
  });
  app.on('window-all-closed',()=>app.quit());
 }

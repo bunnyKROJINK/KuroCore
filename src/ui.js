@@ -10,7 +10,7 @@ const defaults={layout:'cinema',theme:'Nordic Frost',blur:18,radius:21,alpha:9,m
 let opt={...defaults};
 try{Object.assign(opt,JSON.parse(localStorage.settings||'{}'))}catch{}
 const layouts={classic:'Classic',shelf:'Shelf & Dock',bento:'Bento',cinema:'Cinema'};
-const tabs={design:'Внешний вид',effects:'Эффекты',steam:'Библиотека Steam',about:'О программе'};
+const tabs={design:'Внешний вид',effects:'Эффекты',steam:'Библиотека Steam',updates:'Обновления',about:'О программе'};
 let games=[],root='',page='home',tab='design',filter='all',query='',timer,busy=false;
 const cache=new Map(),session=new Map();
 const current=()=>games.find(g=>g.id===opt.selected)||games[0];
@@ -80,6 +80,50 @@ function quick(all){return '<section class="quick panel pad stack scroll"><h3>И
 const row=(a,b,c)=>`<div class="row"><div><h3>${a}</h3><p>${b}</p></div>${c}</div>`;
 const flag=(k,a,b)=>row(a,b,btn('flag:'+k,'','toggle '+(opt[k]?'active':''),a));
 const range=(k,a,min,max)=>row(a,'',`<div class="line"><output id="v${k}">${opt[k]}</output><input aria-label="${a}" type="range" min="${min}" max="${max}" data-option="${k}" value="${opt[k]}"></div>`);
+let updateState={current:'',phase:'idle',auto:true};
+function updatePanel(popup=false){
+ const u=updateState;
+ const title={
+  idle:'Проверить обновления',checking:'Ищем новую версию…',current:'Установлена последняя версия',
+  available:'Доступна версия '+u.next,downloading:'Загрузка · '+u.percent+'%',
+  ready:'Всё готово к установке',installing:'Перезапуск KuroCore…',
+  error:'Не удалось получить обновление',dev:'Режим разработки'
+ }[u.phase];
+ const command={
+  idle:['check','Проверить сейчас'],current:['check','Проверить снова'],
+  available:['download','Скачать обновление'],ready:['install','Установить и перезапустить'],
+  error:['check','Повторить проверку']
+ }[u.phase];
+ const detail=u.phase==='error'?'Проверьте доступ к GitHub и повторите попытку. Текущая версия остаётся на компьютере.':
+  u.phase==='dev'?'Обновления доступны в установленной версии для Windows.':
+  u.phase==='ready'?'KuroCore закроется для установки и откроется снова.':
+  'Источник обновлений — GitHub Releases · bunnyKROJINK/KuroCore';
+ return '<div class="updateCard"><small>KUROCORE　/　'+esc(u.current)+'</small><h2>'+esc(title)+'</h2><p>'+detail+'</p>'+
+  (u.notes?'<div class="notes">'+esc(u.notes)+'</div>':'')+
+  (u.phase==='downloading'?'<progress max="100" value="'+u.percent+'"></progress>':'')+
+  '<div class="line">'+(command?btn('update:'+command[0],command[1],'primary'):'')+
+  (popup?btn('later','Позже'):'')+'</div></div>'+
+  (popup?'':row('Проверять при запуске','Загрузка и установка начинаются только по вашей команде.',btn('update:toggle','','toggle '+(u.auto?'active':''),'Проверять при запуске')))
+}
+function drawRight(){
+ const u=updateState;
+ const show=['available','ready','downloading'].includes(u.phase);
+ $('right').innerHTML=(show?btn('showUpdate',u.phase==='ready'?'Установить':u.phase==='downloading'?u.percent+'%':'↑ '+esc(u.next),'primary'):'Steam · '+games.length)+btn('scan',icon('repeat'),'','Обновить библиотеку');
+}
+function receiveUpdate(u){
+ const prompt=u.phase==='available'&&updateState.phase!=='available';
+ updateState=u;
+ document.querySelector('#brand small').textContent=u.current+'　/　ALPHA';
+ drawRight();
+ const dlg=$('updateDialog');
+ const settings=page==='settings'&&tab==='updates';
+ if(settings&&$('updatePage'))$('updatePage').innerHTML=updatePanel();
+ if(dlg.open||prompt&&!settings){
+   dlg.innerHTML=updatePanel(true);
+   if(!dlg.open)dlg.showModal();
+ }
+}
+
 function preferences(){
  let content;
  if(tab==='design'){
@@ -89,13 +133,14 @@ function preferences(){
  content=flag('low','Режим для слабых ПК','Отключает размытие, тени и анимацию.')+flag('motion','Плавные переходы','Действуют при выключенном лёгком режиме.')+flag('backdrop','Фон выбранной игры','Показывать баннер Steam за элементами интерфейса.')+range('blur','Размытие стекла',0,36)+range('alpha','Плотность стекла',3,35)+range('radius','Скругление панелей',0,35)
  }else if(tab==='steam'){
  content=row('Папка Steam',esc(root||'Папка не найдена'),btn('folder','Выбрать папку'))+row('Установлено приложений',games.length,btn('scan','Обновить список'))+flag('online','Загружать недостающие обложки','Если изображения нет в локальном кэше, KuroCore запросит его у Steam по идентификатору игры.')+row('Автоматическое обнаружение','Сбросить выбранный вручную путь.',btn('auto','Найти Steam'))
- }else content='<h3>KuroCore 0.1.0 · Windows x64</h3><p>Библиотека и запуск установленных игр Steam. Модификации и управление сохранениями пока недоступны.</p>';
+ }else if(tab==='updates'){content='<div id="updatePage" style="margin-top:24px">'+updatePanel()+'</div>'}
+ else content='<h3>KuroCore '+esc(updateState.current)+' · Windows x64</h3><p>Библиотека и запуск установленных игр Steam. Модификации и управление сохранениями пока недоступны.</p>';
  return '<aside class="panel stack pad"><h2>Настройки</h2>'+Object.entries(tabs).map(([k,v])=>btn('tab:'+k,v,k===tab?'active':'flat')).join('')+'<div class="flex"></div>'+btn('page:home','← К играм')+'</aside><article class="panel scroll"><h1>'+tabs[tab]+'</h1>'+content+'</article>'
 }
 function draw(animate=true){
  paint();const g=current(),p=$('page');
  $('nav').innerHTML=[['home','Главная'],['library','Библиотека'],['settings',icon('gear')+'Настройки']].map(([k,n])=>btn('page:'+k,n,k===page?'active':'')).join('');
- $('right').innerHTML='Steam · '+games.length+btn('scan',icon('repeat'),'','Обновить библиотеку');
+ drawRight();
  $('art').innerHTML=g&&opt.backdrop&&page==='home'&&opt.layout==='cinema'?img(g,'hero'):'';
  p.className=(page==='home'&&g?opt.layout:page)+(animate?' arrive':'');
  if(page==='settings')p.innerHTML=preferences();
@@ -118,6 +163,11 @@ document.addEventListener('click',async e=>{
  const [a,k]=button.dataset.a.split(':'),g=current();
  const top=document.querySelector('article')?.scrollTop||0;
  switch(a){
+ case 'later':$('updateDialog').close();return;
+ case 'showUpdate':$('updateDialog').innerHTML=updatePanel(true);$('updateDialog').showModal();return;
+ case 'update':
+  try{await window.kuro.update(k)}catch{toast('Не удалось выполнить действие')}
+  return;
  case 'page':page=k;query='';filter='all';break;
  case 'game':opt.selected=k;page='home';query='';filter='all';break;
  case 'favorite':opt.favorites=fav(g)?opt.favorites.filter(x=>x!==g.id):[...opt.favorites,g.id];break;
@@ -142,6 +192,9 @@ document.addEventListener('input',e=>{
  if(x.id==='accent'){opt.accent=x.value;opt.dynamic=false;paint()}
 });
 document.addEventListener('change',e=>{if(e.target.id==='accent')draw(false)});
-document.addEventListener('keydown',e=>{if(e.key==='Escape'){page='home';draw()}if(e.ctrlKey&&e.key.toLowerCase()==='f')$('query')?.focus()});
+document.addEventListener('keydown',e=>{if($('updateDialog').open)return;if(e.key==='Escape'){page='home';draw()}if(e.ctrlKey&&e.key.toLowerCase()==='f')$('query')?.focus()});
 $('page').innerHTML='<div class="empty stack">Читаем библиотеку Steam…</div>';
 scan();
+
+window.kuro.onUpdate(receiveUpdate);
+window.kuro.update('state').then(receiveUpdate);

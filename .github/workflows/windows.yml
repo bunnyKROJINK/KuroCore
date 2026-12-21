@@ -5,11 +5,18 @@ on:
     branches: [main]
 permissions:
   contents: read
+concurrency:
+  group: kurocore-windows
+  cancel-in-progress: false
 jobs:
   build:
     runs-on: windows-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -17,8 +24,46 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm test
       - run: npm run dist
+      - id: version
+        shell: pwsh
+        run: |
+          $v = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          if ($v -notmatch '^\d+\.\d+\.\d+$') { throw "Expected stable version" }
+          $exe = "dist/KuroCore-Setup-$v.exe"
+          $hash = [Convert]::ToBase64String([Security.Cryptography.SHA512]::HashData([IO.File]::ReadAllBytes($exe)))
+          $manifest = Get-Content dist/latest.yml -Raw
+          if (!$manifest.Contains($hash) -or !$manifest.Contains("version: $v") -or !$manifest.Contains("releaseNotes:")) { throw "Invalid manifest" }
+          if (!(Test-Path "$exe.blockmap")) { throw "Missing blockmap" }
+          "version=$v" >> $env:GITHUB_OUTPUT
       - uses: actions/upload-artifact@v4
         with:
           name: KuroCore-Windows-x64
-          path: dist/KuroCore-*.exe
+          path: |
+            dist/KuroCore-Setup-*.exe
+            dist/KuroCore-Setup-*.exe.blockmap
+            dist/latest.yml
+            RELEASE_NOTES.md
           if-no-files-found: error
+  release:
+    if: github.ref == 'refs/heads/main' && github.repository == 'bunnyKROJINK/KuroCore'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: KuroCore-Windows-x64
+      - name: Publish new stable versions only
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          set -euo pipefail
+          tag="v$VERSION"
+          tags=$(gh release list --limit 100 --json tagName --jq '.[].tagName')
+          if grep -Fxq "$tag" <<< "$tags"; then echo "Already published $tag"; exit 0; fi
+          newest=$(printf '%s\n' "$tags" "$tag" | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1)
+          if [[ "$newest" != "$tag" ]]; then echo "Skipping older version"; exit 0; fi
+          gh release create "$tag" --target "$GITHUB_SHA" --latest --title "KuroCore $VERSION · Windows x64" --notes-file RELEASE_NOTES.md "dist/KuroCore-Setup-$VERSION.exe" "dist/KuroCore-Setup-$VERSION.exe.blockmap" dist/latest.yml
