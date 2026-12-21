@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+ <PropertyGroup>
+  <TargetFramework>net472</TargetFramework>
+  <LangVersion>latest</LangVersion>
+  <RestoreAdditionalProjectSources>https://nuget.bepinex.dev/v3/index.json</RestoreAdditionalProjectSources>
+ </PropertyGroup>
+ <ItemGroup>
+  <PackageReference Include="BepInEx.Core" Version="5.4.21" />
+  <PackageReference Include="UnityEngine.Modules" Version="2021.3.16" />
+  <PackageReference Include="CultOfTheLamb.GameLibs" Version="1.5.15.979-r.0" />
+ </ItemGroup>
+</Project>

@@ -3,3 +3,5 @@ dist/
 release/
 *.log
 build/*.bmp
+plugin/bin/
+plugin/obj/

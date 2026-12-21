@@ -24,7 +24,7 @@ function detect(){
  for(const p of [process.env['ProgramFiles(x86)'],process.env.ProgramFiles])if(p)candidates.push(path.join(p,'Steam'));
  return candidates.find(d=>fs.existsSync(path.join(d,'steamapps')))||'';
 }
-function scan(root){
+function scan(root,onCult=()=>{}){
  if(!root)return [];
  let libs=new Set([root]),games=new Map();
  for(const loc of ['steamapps','config']){
@@ -41,6 +41,7 @@ function scan(root){
    const a=vdf(read(path.join(base,file))).appstate;
    if(!a||id!==a.appid||!(Number(a.stateflags)&4)||!a.name||!a.installdir||id==='228980'||/^(Proton |Steam Linux Runtime|Steamworks Common Redistributables|SteamVR$)/i.test(a.name))continue;
    if(!fs.existsSync(path.join(base,'common',a.installdir)))continue;
+   if(id==='1313140' && /^Cult Of The Lamb$/i.test(a.installdir))onCult(path.join(base,'common',a.installdir));
    const last=Number(a.lastplayed);
    games.set(id,{id,name:String(a.name),last:Number.isSafeInteger(last)&&last>0&&last<Date.now()/1000+86400?last:0});
   }

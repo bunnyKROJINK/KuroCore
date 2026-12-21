@@ -1,12 +1,14 @@
 const {app,BrowserWindow,ipcMain,dialog,shell,nativeImage}=require('electron');
 const fs=require('node:fs'),path=require('node:path');
 const steam=require('./steam');
+let cult,installing=false;
 let win,root='',allowed=new Set();
 const config=()=>path.join(app.getPath('userData'),'steam.json');
 const readRoot=()=>{try{return JSON.parse(fs.readFileSync(config(),'utf8')).root||''}catch{return ''}};
 function reload(){
  root=readRoot()||steam.detect();
- const games=steam.scan(root);allowed=new Set(games.map(g=>g.id));
+ cult=null;
+ const games=steam.scan(root,p=>{cult=require('./cotl').bridge(p)});allowed=new Set(games.map(g=>g.id));
  return {games,root};
 }
 function art(id){
@@ -55,6 +57,18 @@ else{
    return 'data:image/jpeg;base64,'+await fs.promises.readFile(wallpaper,'base64');
   });
   ipcMain.handle('list',reload);
+  ipcMain.handle('cult-state',()=>cult?.state()||{mode:'missing'});
+  ipcMain.handle('cult-change',(_,session,index,on)=>cult?.change(session,index,on));
+  ipcMain.handle('cult-install',async()=>{
+   if(!cult||installing)return;
+   installing=true;
+   try{await cult.install(win,dialog,path.join(process.resourcesPath,'KuroCore.dll'))}
+   catch(e){return /^[А-Я]/.test(e.message)?e.message:'Установка не удалась. Проверьте доступ к GitHub и папке игры.'}
+   finally{installing=false}
+  });
+  ipcMain.on('discord',(_,id)=>require('./discord').presence(String(id),status=>{
+   if(!win.isDestroyed())win.webContents.send('presence',status);
+  }));
   ipcMain.handle('art',(_,id)=>allowed.has(id)?art(id):{});
   ipcMain.handle('run',async(_,id)=>{
    if(!allowed.has(id))return false;

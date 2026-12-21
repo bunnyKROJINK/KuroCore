@@ -1,0 +1,24 @@
+const test=require('node:test'),assert=require('node:assert/strict');
+const fs=require('node:fs'),path=require('node:path'),os=require('node:os');
+const {bridge}=require('../src/cotl');
+test('commands require a live session, enabled function and explicit game acknowledgement',t=>{
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),'kc-'));
+ t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+ const api=bridge(root),session='a'.repeat(32);
+ const dir=path.join(root,'BepInEx','config','KuroCore'),beat=path.join(dir,'status');
+ assert.equal(api.state().mode,'absent');
+ fs.mkdirSync(dir,{recursive:true});
+ fs.mkdirSync(path.join(root,'BepInEx','plugins'));
+ fs.writeFileSync(path.join(root,'BepInEx','plugins','KuroCore.dll'),'');
+ fs.writeFileSync(beat,session+' 0 2 11');
+ assert.equal(api.change(session,2,true),null);
+ assert.equal(api.change('wrong',0,true),null);
+ const nonce=api.change(session,0,true);
+ assert.equal(fs.readFileSync(path.join(dir,'command'),'utf8').split(' ')[3],'3');
+ assert.equal(api.state().bits,2);
+ fs.writeFileSync(beat,session+' '+nonce+' 3 11');
+ assert.equal(api.state().bits,3);
+ fs.utimesSync(beat,1,1);
+ assert.equal(api.state().mode,'offline');
+ assert.equal(api.change(session,0,false),null);
+});
