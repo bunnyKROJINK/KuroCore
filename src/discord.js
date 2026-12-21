@@ -1,12 +1,13 @@
 'use strict';
 const net=require('node:net'),crypto=require('node:crypto');
 let socket,timer;
-function presence(id,notify){
+const id='1584599402608201860';
+function presence(activity,notify){
  clearTimeout(timer);
  socket?.destroy();socket=null;
- if(!/^\d{17,20}$/.test(id)){notify('Отключено');return}
+ if(!activity){notify('off');return}
  function connect(i){
-  if(i>=10){notify('Нет связи с Discord');timer=setTimeout(()=>connect(0),20000);return}
+  if(i>=10){notify('offline');timer=setTimeout(()=>connect(0),20000);return}
   const client=socket=net.createConnection('\\\\.\\pipe\\discord-ipc-'+i);
   let input=Buffer.alloc(0),ready=false;
   function send(op,data){
@@ -27,15 +28,15 @@ function presence(id,notify){
     try{msg=JSON.parse(input.subarray(8,8+len).toString())}catch{return client.destroy()}
     input=input.subarray(8+len);
     if(op===3)send(4,msg);
-    else if(op===2||msg.evt==='ERROR'){socket=null;client.destroy();notify('Проверьте Application ID');return}
+    else if(op===2||msg.evt==='ERROR'){socket=null;client.destroy();notify('error');return}
     else if(msg.evt==='READY'){
-     send(1,{cmd:'SET_ACTIVITY',args:{pid:process.pid,activity:{details:'В лаунчере KuroCore'}},nonce:crypto.randomUUID()});
-    }else if(msg.cmd==='SET_ACTIVITY'){ready=true;client.setTimeout(0);notify('Подключено')}
+     send(1,{cmd:'SET_ACTIVITY',args:{pid:process.pid,activity},nonce:crypto.randomUUID()});
+    }else if(msg.cmd==='SET_ACTIVITY'){ready=true;client.setTimeout(0);notify('connected')}
    }
   });
   client.on('error',()=>client.destroy());
   client.on('close',()=>{if(client===socket)connect(ready?10:i+1)});
  }
- notify('Подключение…');connect(0);
+ notify('connecting');connect(0);
 }
 module.exports={presence};

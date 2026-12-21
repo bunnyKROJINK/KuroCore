@@ -35,3 +35,12 @@ test('download error cannot trigger install',async()=>{
  await s.action('download');assert.equal((await s.action('install')).phase,'error');
  assert.deepEqual(calls,['check']);
 });
+test('periodic checks respect preferences and optional download, without installing',async()=>{
+ const {s,calls}=mock(false);
+ await s.action('background');
+ await s.start();assert.ok(!calls.includes('check'));
+ await s.action('toggle');
+ await s.start();await s.start();
+ assert.equal((await s.action('state')).phase,'ready');
+ assert.deepEqual(calls.filter(x=>typeof x==='string'),['check','download']);
+});

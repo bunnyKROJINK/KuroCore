@@ -1,12 +1,16 @@
 const {app,BrowserWindow,ipcMain,dialog,shell,nativeImage}=require('electron');
 const fs=require('node:fs'),path=require('node:path');
 const steam=require('./steam');
-let win,root='',allowed=new Set();
+const session=require('./session');
+let win,root='',allowed=new Map(),lang='ru';
+const monitor=session.monitor(activity=>require('./discord').presence(activity,status=>{
+ if(win&&!win.isDestroyed())win.webContents.send('presence',status)
+}));
 const config=()=>path.join(app.getPath('userData'),'steam.json');
 const readRoot=()=>{try{return JSON.parse(fs.readFileSync(config(),'utf8')).root||''}catch{return ''}};
 function reload(){
  root=readRoot()||steam.detect();
- const games=steam.scan(root);allowed=new Set(games.map(g=>g.id));
+ const games=steam.scan(root);allowed=new Map(games.map(g=>[g.id,g.name]));
  return {games,root};
 }
 function art(id){
@@ -30,18 +34,20 @@ if(!app.requestSingleInstanceLock())app.quit();
 else{
  app.on('second-instance',()=>{if(win){if(win.isMinimized())win.restore();win.focus()}});
  app.whenReady().then(()=>{
-  win=new BrowserWindow({title:'KuroCore',titleBarStyle:'hidden',titleBarOverlay:{color:'#00000000',symbolColor:'#edf6ff',height:34},width:1480,height:910,minWidth:1024,minHeight:690,backgroundColor:'#101e2c',autoHideMenuBar:true,webPreferences:{preload:path.join(__dirname,'preload.js'),contextIsolation:true,sandbox:true,nodeIntegration:false}});
+  app.setAppUserModelId('io.kurocore.launcher');
+  win=new BrowserWindow({icon:path.join(__dirname,'KuroCore.ico'),title:'KuroCore',titleBarStyle:'hidden',titleBarOverlay:{color:'#00000000',symbolColor:'#edf6ff',height:58},width:1480,height:910,minWidth:1024,minHeight:690,backgroundColor:'#101e2c',autoHideMenuBar:true,webPreferences:{preload:path.join(__dirname,'preload.js'),contextIsolation:true,sandbox:true,nodeIntegration:false}});
   win.removeMenu();win.webContents.setWindowOpenHandler(()=>({action:'deny'}));win.webContents.on('will-navigate',e=>e.preventDefault());
   win.webContents.session.setPermissionRequestHandler((wc,perm,cb)=>cb(false));
-  ipcMain.on('caption',(_,light)=>{
+  ipcMain.on('caption',(_,light,locale)=>{
+   lang=locale==='en'?'en':'ru';
    if(process.platform==='win32')win.setTitleBarOverlay({symbolColor:light?'#142e44':'#edf6ff'});
   });
   const wallpaper=path.join(app.getPath('userData'),'background.jpg');
   ipcMain.handle('wallpaper',async(_,action)=>{
    if(action==='clear'){await fs.promises.rm(wallpaper,{force:true});return ''}
    if(action==='pick'){
-    const result=await dialog.showOpenDialog(win,{title:'Выберите обои',properties:['openFile'],
-     filters:[{name:'Изображения',extensions:['jpg','jpeg','png','webp']}]});
+    const result=await dialog.showOpenDialog(win,{title:lang==='en'?'Choose wallpaper':'Выберите обои',properties:['openFile'],
+     filters:[{name:lang==='en'?'Images':'Изображения',extensions:['jpg','jpeg','png','webp']}]});
     if(result.canceled)return null;
     const file=result.filePaths[0];
     if((await fs.promises.stat(file)).size>24*1024*1024)throw Error('Large image');
@@ -55,18 +61,20 @@ else{
    return 'data:image/jpeg;base64,'+await fs.promises.readFile(wallpaper,'base64');
   });
   ipcMain.handle('list',reload);
-  ipcMain.on('discord',(_,id)=>require('./discord').presence(String(id),status=>{
-   if(!win.isDestroyed())win.webContents.send('presence',status);
-  }));
+  ipcMain.on('discord',(_,on,locale,online)=>monitor.configure(on,locale,online));
+  ipcMain.handle('github',()=>shell.openExternal('https://github.com/bunnyKROJINK/KuroCore'));
   ipcMain.handle('art',(_,id)=>allowed.has(id)?art(id):{});
   ipcMain.handle('run',async(_,id)=>{
    if(!allowed.has(id))return false;
-   try{await shell.openExternal('steam://rungameid/'+id);return true}catch{return false}
+   const name=allowed.get(id);
+   const ok=await session.launch(id,shell);
+   if(ok)monitor.watch({id,name});
+   return ok;
   });
   ipcMain.handle('folder',async(_,reset)=>{
    let folder='';
    if(!reset){
-    const res=await dialog.showOpenDialog(win,{properties:['openDirectory'],title:'Выберите папку Steam с папкой steamapps'});
+    const res=await dialog.showOpenDialog(win,{properties:['openDirectory'],title:lang==='en'?'Select Steam folder containing steamapps':'Выберите папку Steam с папкой steamapps'});
     if(res.canceled)return null;
     folder=res.filePaths[0];
     if(!fs.existsSync(path.join(folder,'steamapps')))return {error:'В выбранной папке нет steamapps'};
@@ -75,14 +83,15 @@ else{
    return reload();
   });
   const preference=path.join(app.getPath('userData'),'updates.json');
-  let auto=true;
-  try{auto=JSON.parse(fs.readFileSync(preference,'utf8')).auto!==false}catch{}
+  let auto=true,background=false;
+  try{const prefs=JSON.parse(fs.readFileSync(preference,'utf8'));auto=prefs.auto!==false;background=prefs.background===true}catch{}
   const service=require('./updates').updates(
     app.isPackaged&&process.platform==='win32'?require('electron-updater').autoUpdater:null,
     app.getVersion(),auto,
     state=>{if(win&&!win.isDestroyed())win.webContents.send('update-state',state)},
-    enabled=>fs.writeFileSync(preference,JSON.stringify({auto:enabled}))
+    (enabled,download)=>fs.writeFileSync(preference,JSON.stringify({auto:enabled,background:download})),background
   );
+  setInterval(()=>service.start(),30*60*1000).unref();
   ipcMain.handle('update',(_,cmd)=>service.action(cmd));
   win.loadFile(path.join(__dirname,'index.html')).then(()=>service.start());
  });

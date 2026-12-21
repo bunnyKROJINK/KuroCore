@@ -1,8 +1,8 @@
 'use strict';
 // The renderer can only request a check, an approved download or a restart.
 // The feed is fixed by the packaged app-update.yml, never by a renderer URL.
-function updates(updater, version, enabled, notify, persist) {
-  let state={current:version,auto:enabled,phase:updater?'idle':'dev',next:'',notes:'',percent:0};
+function updates(updater, version, enabled, notify, persist, background=false) {
+  let state={current:version,background,auto:enabled,phase:updater?'idle':'dev',next:'',notes:'',percent:0};
   const send=patch=>{state={...state,...patch};notify(state)};
   const fail=()=>{
     if(state.phase==='error')return;
@@ -29,14 +29,20 @@ function updates(updater, version, enabled, notify, persist) {
   }
   async function action(command){
     if(command==='toggle'){
-      persist(!state.auto);
+      persist(!state.auto,state.background);
       send({auto:!state.auto});
+    }
+    if(command==='background'){
+      persist(state.auto,!state.background);
+      send({background:!state.background});
+      if(state.background&&state.phase==='available')return action('download');
     }
     if(!updater)return state;
     try{
       if(command==='check'&&['idle','current','error'].includes(state.phase)){
         send({phase:'checking',next:'',notes:'',percent:0});
         const r=await updater.checkForUpdates();
+        if(state.background&&state.phase==='available')return action('download');
         if(!r&&state.phase==='checking')fail();
       }else if(command==='download'&&state.phase==='available'){
         send({phase:'downloading',percent:0});
@@ -48,6 +54,6 @@ function updates(updater, version, enabled, notify, persist) {
     }catch{fail()}
     return state;
   }
-  return {action,start:()=>enabled?action('check'):Promise.resolve(state)};
+  return {action,start:()=>state.auto?action('check'):Promise.resolve(state)};
 }
 module.exports={updates};
