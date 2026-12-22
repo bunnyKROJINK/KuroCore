@@ -8,7 +8,7 @@ const migrations = [
   "CREATE TABLE IF NOT EXISTS bulletin(id INTEGER PRIMARY KEY CHECK(id=1), body TEXT NOT NULL, expires INTEGER NOT NULL)",
 ];
 let ready;
-export function valid(data) {
+function valid(data) {
   if (!data || typeof data !== "object" || Array.isArray(data)) return false;
   const str = (s, n) => typeof s === "string" && s.length <= n;
   const pic = (s) =>
@@ -49,7 +49,7 @@ export function valid(data) {
     data.state <= 3
   );
 }
-export const tickSQL = `INSERT INTO usage_clock(uid,seconds,last,game) VALUES(?1,0,?2,?3)
+const tickSQL = `INSERT INTO usage_clock(uid,seconds,last,game) VALUES(?1,0,?2,?3)
 ON CONFLICT(uid) DO UPDATE SET
 seconds=seconds+CASE WHEN game<>'' AND ?2-last BETWEEN 1 AND 90 THEN ?2-last ELSE 0 END,
 last=?2,game=?3 WHERE ?2>=last RETURNING seconds`;
@@ -68,7 +68,7 @@ export default {
     try {
       const account = await fetch("https://fra.cloud.appwrite.io/v1/account", {
         headers: { "X-Appwrite-Project": project, "X-Appwrite-JWT": jwt },
-        redirect: "error",
+        redirect: "manual",
       });
       if (!account.ok) return response({}, account.status === 401 ? 401 : 503);
       const user = await account.json(),
