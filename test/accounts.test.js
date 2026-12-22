@@ -27,7 +27,7 @@ const profile = {
   comment: "",
 };
 test("D1 ownership, verification, handle conflict, news and accounting", async (t) => {
-  const { default: worker, tickSQL } = await import("../server/worker.mjs");
+  const { default: worker } = await import("../server/worker.mjs");
   const db = new DatabaseSync(":memory:");
   t.after(() => db.close());
   const env = {
@@ -57,7 +57,12 @@ test("D1 ownership, verification, handle conflict, news and accounting", async (
     },
   };
   let user = { $id: "a", status: true, emailVerification: false };
-  t.mock.method(global, "fetch", async () => Response.json(user));
+  let accountStatus = 200;
+  t.mock.method(global, "fetch", async (url, options) => {
+    if (options.redirect !== "manual")
+      throw new TypeError("Unsupported redirect mode");
+    return Response.json(user, { status: accountStatus });
+  });
   const call = (
     path,
     d = {},
@@ -90,12 +95,21 @@ test("D1 ownership, verification, handle conflict, news and accounting", async (
     (await call("save", { ...profile, user: "abc", color: "url(x)" })).status,
     400,
   );
-  const tick = (s, game = "12") =>
-    db.prepare(tickSQL).get({ "?1": "b", "?2": s, "?3": game }).seconds;
-  for (let i = 0; i <= 3600; i += 30) assert.equal(tick(i), i);
-  assert.equal(tick(3600), 3600);
-  assert.equal(tick(3700, ""), 3600);
-  assert.equal(tick(3710), 3600);
+  accountStatus = 302;
+  assert.equal((await call("me")).status, 503);
+  accountStatus = 200;
+  let time = 0;
+  t.mock.method(Date, "now", () => time * 1000);
+  const tick = async (s, game = "12") => {
+    time = s;
+    assert.equal((await call("tick", { game })).status, 200);
+    return db.prepare("SELECT seconds FROM usage_clock WHERE uid=?").get("b")
+      .seconds;
+  };
+  for (let i = 0; i <= 3600; i += 30) assert.equal(await tick(i), i);
+  assert.equal(await tick(3600), 3600);
+  assert.equal(await tick(3700, ""), 3600);
+  assert.equal(await tick(3710), 3600);
   assert.equal((await (await call("me")).json()).points, 500);
 });
 test("Appwrite session stays in main and only a JWT reaches Worker", async (t) => {
