@@ -124,8 +124,15 @@ h1,h2,h3,p{margin:0 0 12px}small{opacity:.78;font-size:.92em}.split{display:grid
     timer = setTimeout(() => (alert.textContent = ""), 4500);
   }
   function show(html) {
+    const route = stage + (visitor ? "-preview" : "");
+    const changed = !dialog.open || screen.dataset.route !== route;
+    screen.dataset.route = route;
     screen.innerHTML = html;
     if (!dialog.open) dialog.showModal();
+    if (changed) {
+      screen.scrollTop = 0;
+      enterPage(screen.querySelector("form,.grid,.box") || screen);
+    }
   }
   function login(k = "login") {
     stage = k;
@@ -225,8 +232,27 @@ h1,h2,h3,p{margin:0 0 12px}small{opacity:.78;font-size:.92em}.split{display:grid
     }
     localStorage.setItem("kcGuest", "false");
     if (r.offline) {
+      stage = "offline";
+      const code = r.code || "API-UNKNOWN";
+      const reason = code.endsWith("-429")
+        ? "Слишком много запросов. Подожди минуту перед повтором."
+        : code.startsWith("AUTH-")
+          ? "Не удалось получить подтверждение сеанса от Appwrite."
+          : code === "API-401"
+            ? "Сервер отклонил сеанс. Выйди и войди снова."
+            : code === "API-403"
+              ? "Сервер отклонил доступ к профилю."
+              : code === "API-NET" || code === "API-TIMEOUT"
+                ? "Не удалось подключиться к серверу профилей."
+                : "Сервер не смог загрузить профиль.";
       show(
-        '<div class="box"><h2>Почта подтверждена</h2>Сервер профилей пока недоступен. Можно скопировать ID и вернуться в библиотеку.<br>' +
+        '<div class="box"><h2>Почта подтверждена</h2><p>' +
+          reason +
+          "</p><p>Код проверки · <b>" +
+          esc(code) +
+          "</b></p>" +
+          btn("open", "Повторить подключение", "primary") +
+          "<br><br>" +
           accountButtons() +
           "</div>",
       );
@@ -695,7 +721,8 @@ h1,h2,h3,p{margin:0 0 12px}small{opacity:.78;font-size:.92em}.split{display:grid
     }
     if (a === "tab") {
       tab = Number(k);
-      return board();
+      board();
+      return enterPage(el("board"));
     }
     if (["up", "down", "drop"].includes(a)) {
       const [item] = draft.board.splice(Number(k), 1);

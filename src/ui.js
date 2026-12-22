@@ -350,6 +350,14 @@ document.addEventListener('drop',e=>{
 });
 document.addEventListener('dragend',()=>{dragged=null;document.querySelectorAll('.drop').forEach(el=>el.classList.remove('drop'))});
 
+// Animate navigation only. Leave scroll, sidebars and in-place edits alone.
+const transitions=new WeakMap();
+function enterPage(el){
+ if(!el)return;
+ transitions.get(el)?.cancel();
+ if(!opt.motion||opt.low||matchMedia('(prefers-reduced-motion: reduce)').matches||!el.animate)return;
+ transitions.set(el,el.animate([{opacity:.42},{opacity:1}],{duration:225,easing:'cubic-bezier(.2,.7,.25,1)'}));
+}
 function render(keep=false){
  const main=$('main'),y=keep?main.scrollTop:0;
  apply();
@@ -370,6 +378,9 @@ function render(keep=false){
  }
  if(oldCover&&$('#cover')&&oldCover.querySelector('img')?.dataset.id===opt.selected)$('#cover').replaceWith(oldCover);
  if(focus)main.querySelector('[data-a="'+CSS.escape(focus)+'"]')?.focus({preventScroll:true});
+ const route=[page,page==='settings'?tab:page==='lib'?filter:g?.id].join('/');
+ if(main.dataset.route && main.dataset.route!==route)enterPage(main);
+ main.dataset.route=route;
  showRunning();images();main.scrollTop=y;$('.nav .on')?.scrollIntoView({block:'nearest',inline:'nearest'});main.scrollTop=y
 }
 async function scan(mode){
