@@ -182,3 +182,8 @@ main.scrolled .actions{order:-1;margin:0}
 #content{min-height:100%}
 .play:disabled{opacity:.85}
 .outgoing{animation:fade .32s reverse both}
+#accountOpen{display:flex!important;height:36px}
+#accountNews{height:44px;background:var(--glass);display:flex;align-items:center;gap:14px;padding:0 20px}
+#accountNews span{flex:1;overflow:auto;max-height:42px;overflow-wrap:anywhere}
+#accountNews+#root{height:calc(100dvh - 102px)}
+#tools #accountOpen{display:flex!important}

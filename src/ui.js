@@ -107,7 +107,7 @@ function header(){
  history('prev','arrow-left',t('Назад','Back'),back)+history('next','arrow-right',t('Вперёд','Forward'),forward)+
  '<div id="center">'+circle('game','home',t('Главная','Home'),'pill')+'<label class="search">'+ico('search')+
  '<input id="q" type="search" placeholder="'+t('Поиск игр','Search games')+'" aria-label="'+t('Поиск игр','Search games')+'"></label><div id="results"></div></div>'+
- '<div id="tools"><span id="badge"></span>'+circle('settings:about','circle-help',t('О программе','About'))+circle('lib','library',t('Библиотека','Library'))+circle('settings:general','settings',t('Настройки','Settings'))+'</div>';
+ '<div id="tools"><button type="button" id="accountOpen" class="round" title="'+t('Профиль','Profile')+'"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8" r="4"/><path d="M4 21q0-12 16-6l1 6"/></svg></button><span id="badge"></span>'+circle('settings:about','circle-help',t('О программе','About'))+circle('lib','library',t('Библиотека','Library'))+circle('settings:general','settings',t('Настройки','Settings'))+'</div>';
  badge()
 }
 function mini(g){return '<span class="mini">'+esc(g.name.slice(0,1))+img(g,'mini')+'</span>'}
@@ -457,7 +457,7 @@ document.addEventListener('input',e=>{
 });
 document.addEventListener('change',e=>{if(e.target.id==='accent')render(true)});
 document.addEventListener('keydown',e=>{
- if(editor.open)return;
+ if(editor.open||document.getElementById('accountLayer')?.open)return;
  if(e.key==='Escape'&&!menu.hidden){closeMenu(true);return}
  if(e.key==='Escape') {if($('#q').value){$('#q').value='';search('')}else move(true)}
  if(e.key==='Enter'&&e.target.id==='q')$('#results button')?.click();

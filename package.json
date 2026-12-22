@@ -1,7 +1,7 @@
 {
   "name": "kurocore",
   "productName": "KuroCore",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "private": true,
   "description": "Desktop interface for single-player game customization, Steam library management and Discord Rich Presence.",
   "author": "KuroCore",

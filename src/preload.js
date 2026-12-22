@@ -1,5 +1,6 @@
 const {contextBridge,ipcRenderer}=require('electron');
 contextBridge.exposeInMainWorld('kuro',{
+ account:(cmd,data)=>ipcRenderer.invoke('accounts',cmd,data),
  discord:(on,lang,online)=>ipcRenderer.send('discord',on===true,lang,online===true),
  github:()=>ipcRenderer.invoke('github'),
  presence:fn=>ipcRenderer.on('presence',(_,s)=>fn(s)),

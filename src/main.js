@@ -3,12 +3,13 @@ const fs=require('node:fs'),path=require('node:path');
 const steam=require('./steam');
 const session=require('./session');
 const artwork=require('./artwork');
+let beat;
 let tray,running=null,custom;
 let win,root='',allowed=new Map(),lang='ru';
 const monitor=session.monitor(activity=>require('./discord').presence(activity,status=>{
  if(win&&!win.isDestroyed())win.webContents.send('presence',status)
  }),id=>{
- running=id;
+ running=id;beat?.();
  if(win&&!win.isDestroyed())win.webContents.send('running',id);
 });
 const config=()=>path.join(app.getPath('userData'),'steam.json');
@@ -70,6 +71,7 @@ else{
    }
   }catch{}
   win=new BrowserWindow({icon:path.join(__dirname,'KuroCore.ico'),title:'KuroCore',titleBarStyle:'hidden',titleBarOverlay:{color:'#00000000',symbolColor:'#edf6ff',height:58},width:1480,height:910,...bounds,minWidth:1024,minHeight:690,backgroundColor:'#101e2c',autoHideMenuBar:true,webPreferences:{preload:path.join(__dirname,'preload.js'),contextIsolation:true,sandbox:true,nodeIntegration:false}});
+  beat=require('./accounts').install(win,()=>running);
   if(maximize)win.maximize();
   win.on('close',()=>{try{fs.writeFileSync(state,JSON.stringify({...win.getNormalBounds(),max:win.isMaximized()}))}catch{}});
   win.removeMenu();win.webContents.setWindowOpenHandler(()=>({action:'deny'}));win.webContents.on('will-navigate',e=>e.preventDefault());
